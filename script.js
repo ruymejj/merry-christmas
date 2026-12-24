@@ -579,7 +579,7 @@ function hangAuto(k) {
   }
   hang(k, ...best);
 }
-const setTray = on => { $('tray').hidden = !on; $('bag').setAttribute('aria-expanded', on); $('bag').setAttribute('aria-label', on ? 'Đóng balo charm' : 'Mở balo charm'); };
+const setTray = on => { $('tray').hidden = !on; if (on && talk) talk.until = 0; $('bag').setAttribute('aria-expanded', on); $('bag').setAttribute('aria-label', on ? 'Đóng balo charm' : 'Mở balo charm'); };
 $('bag').onclick = () => { setTray($('tray').hidden); if (!$('tray').hidden && getComputedStyle($('shut')).display !== 'none') $('shut').focus({ preventScroll: true }); };
 $('shut').onclick = () => { setTray(false); $('bag').focus(); };
 $('clear').onclick = () => { hung = []; save(); renderCharms(); toast('Đã cất hết charm vào balo.'); };

@@ -45,6 +45,7 @@ header p{margin:8px auto 0;max-width:36ch;font-size:15px;line-height:1.45;color:
 #tray .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #tray h2{margin:0;font:700 22px/1.2 Grandstander,"Playpen Sans",sans-serif}
 #tray p{margin:0 0 8px;font-size:14px;line-height:1.4;color:#4a5270}
+#tray .top div{display:flex;flex:none;gap:4px}
 #clear{padding:0 12px;background:none;color:var(--berry);font-size:14px}
 #shut{display:none;padding:0 14px;background:var(--ink);color:var(--snow);font-size:14px}
 #grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
@@ -70,6 +71,7 @@ header p{margin:8px auto 0;max-width:36ch;font-size:15px;line-height:1.45;color:
 #card :focus-visible{outline-color:var(--ink)}
 @media(max-width:700px){
   #tray{bottom:max(10px,env(safe-area-inset-bottom));padding-bottom:10px}
+  #tray h2{font-size:19px}
   #tray p{font-size:13px}
   #grid button{height:50px}
   #shut{display:inline-block}
