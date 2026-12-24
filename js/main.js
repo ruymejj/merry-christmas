@@ -216,15 +216,21 @@ function newBall(p) {
   if (balls.length > 7) { scene.remove(balls[0].m); balls.shift(); }
   const b = { m: makeBall(), x: p.x, z: p.z, r: .05, over: null }; b.y = ground.y(p.x, p.z) + .03; b.m.position.set(b.x, b.y, b.z); scene.add(b.m); balls.push(b); return b;
 }
-function roll(b, p) {
+/* ngón tay đang ở trên quả cầu o (tính theo màn hình, vì nhìn xiên thì khoảng cách trên đất rất khó canh) */
+function touching(o, b, x, y) {
+  const c = o.m.position.clone().project(camera), px = H / 2 / Math.tan(camera.fov * Math.PI / 360) / camera.position.distanceTo(o.m.position);
+  const dx = Math.abs(x - (c.x + 1) / 2 * W), dy = y - (1 - c.y) / 2 * H;
+  return dx < (o.r + b.r * .5) * px + 6 && dy < o.r * px + 6 && dy > -(o.r + b.r * 2) * px - 6;
+}
+function roll(b, p, x, y) {
   if (!p) return;
   clear(p, b.r);
-  b.over = b.r > .11 ? balls.find(o => o !== b && o.r > .11 && Math.hypot(o.x - p.x, o.z - p.z) < (o.r + b.r) * .8) || null : null;
+  b.over = b.r > .11 ? balls.find(o => o !== b && o.r > .11 && (touching(o, b, x, y) || Math.hypot(o.x - p.x, o.z - p.z) < (o.r + b.r) * .8)) || null : null;
   if (b.over) { b.x = p.x; b.z = p.z; return; }
   const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz); if (d < 1e-4) return;
   const n = Math.ceil(d / .05);
   for (let i = 1; i <= n; i++) {
-    b.r += d / n * .085 * Math.max(0, 1 - b.r / maxR());
+    b.r += d / n * (W / H < .8 ? .13 : .085) * Math.max(0, 1 - b.r / maxR());
     ground.press(b.x + dx * i / n, b.z + dz * i / n, b.r * .74, Math.min(.1, b.r * .3));
   }
   b.m.rotateOnWorldAxis(V(dz, 0, -dx).normalize(), d / b.r); b.x = p.x; b.z = p.z;
@@ -235,6 +241,7 @@ function release(b) {
     scene.remove(b.m, o.m); balls = balls.filter(x => x !== b && x !== o);
     const g = makeSnowman(R, h), m = { g, x: o.x, z: o.z, born: clock }; g.position.set(o.x, ground.y(o.x, o.z), o.z); scene.add(g); men.push(m);
     if (men.length > 6) scene.remove(men.shift().g);
+    $('toast').classList.remove('on');
     dust.puff(o.x, g.position.y + R * 2, o.z, 50, false, R * .7, 1.2); return;
   }
   if (b.r < .12) { scene.remove(b.m); balls = balls.filter(x => x !== b); dust.puff(b.x, b.y, b.z, 12, false, .05, .7); toast('Giữ và lăn tuyết qua lại để quả cầu to dần.'); return; }
@@ -280,7 +287,7 @@ view.addEventListener('pointermove', e => {
   if (act.type === 'gift') act.type = 'spin';
   if (act.type === 'snow') { act.b = newBall(act.p); act.off = [0, 0]; act.type = 'ball'; }
   if (act.type === 'spin') turn(dx, dy);
-  else if (act.type === 'ball') { const p = onGround(e.clientX, e.clientY, act.b.r); if (p) roll(act.b, p.add(V(act.off[0], 0, act.off[1]))); }
+  else if (act.type === 'ball') { const p = onGround(e.clientX, e.clientY, act.b.r); if (p) roll(act.b, p.add(V(act.off[0], 0, act.off[1])), e.clientX, e.clientY); }
   else if (act.type === 'man') { const p = onGround(e.clientX, e.clientY, .3); if (p) { p.x += act.off[0]; p.z += act.off[1]; clear(p, act.m.g.userData.R); act.m.x = p.x; act.m.z = p.z; } }
   else if (act.type === 'charm') { const p = act.at = onTree(e.clientX, e.clientY); act.c.o.visible = !!p; if (p) place(act.c, p.a, p.y); }
 });
