@@ -161,3 +161,31 @@ export function makeDust() {
     },
   };
 }
+
+/* ---------- Sao băng ---------- */
+export function makeMeteor(camera) {
+  const pos = new Float32Array(12), g = new THREE.BufferGeometry(), A = new THREE.BufferAttribute(pos, 3), glow = { value: 0 };
+  g.setAttribute('position', A); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 1, 1, 0, 1, 1], 2)); g.setIndex([0, 2, 1, 1, 2, 3]);
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { glow }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    // u.x: 0 ở đuôi, 1 ở đầu; vệt sáng thon dần về phía đuôi
+    fragmentShader: 'varying vec2 u; uniform float glow; void main(){ float y = abs(u.y - .5) * 2., w = mix(.05, .3, u.x * u.x); float tail = exp(-y * y / (w * w)) * pow(u.x, 2.6) * smoothstep(1., .985, u.x); vec2 h = vec2((u.x - .975) * 26., y); float head = exp(-dot(h, h) * 7.); gl_FragColor = vec4((mix(vec3(.5,.68,1.), vec3(1.,.97,.9), u.x) * tail * .85 + vec3(1.,.98,.94) * head) * glow, 1.); }' }));
+  mesh.frustumCulled = false; mesh.visible = false;
+  const a = V(), b = V(), side = V(), head = V(), tail = V(), look = V(), at = (x, y) => V(x, y, .5).unproject(camera).sub(camera.position).normalize().multiplyScalar(80).add(camera.position);
+  let t = 1, life = 1;
+  return {
+    mesh,
+    fire() {
+      const d = Math.random() < .5 ? -1 : 1, x = -d * (.05 + Math.random() * .9), y = .72 + Math.random() * .26, drop = .2 + Math.random() * .22, run = clamp(.75 / camera.aspect, .42, 1);
+      a.copy(at(x, y)); b.copy(at(x + d * run, y - drop)); life = .8 + Math.random() * .5; t = 0; mesh.visible = true;
+    },
+    step(dt) {
+      if (!mesh.visible) return;
+      t += dt / life; if (t >= 1) { mesh.visible = false; return; }
+      head.lerpVectors(a, b, t); tail.lerpVectors(a, b, Math.max(0, t - .55)); camera.getWorldDirection(look);
+      side.copy(b).sub(a).cross(look).normalize().multiplyScalar(.26);
+      [[tail, -1], [tail, 1], [head, -1], [head, 1]].forEach(([p, k], i) => pos.set([p.x + side.x * k, p.y + side.y * k, p.z + side.z * k], i * 3));
+      A.needsUpdate = true; glow.value = Math.min(1, t * 7) * (1 - t) ** .6 * 1.15;
+    },
+  };
+}

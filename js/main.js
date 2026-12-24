@@ -2,7 +2,7 @@ import { THREE, TAU, V, clamp, lerp, rng, smooth } from './util.js';
 import { WISHES } from './wishes.js';
 import { BASE, TOP, buildTree, radiusAt } from './tree.js';
 import { CHARMS, GIFTS, makeBall, makeCharm, makeGift, makeSack, makeSnowman, topper } from './props.js';
-import { NIGHT, makeDust, makeEnv, makeForest, makeGround, makeSky, makeSnowfall } from './world.js';
+import { NIGHT, makeDust, makeEnv, makeForest, makeGround, makeMeteor, makeSky, makeSnowfall } from './world.js';
 
 const $ = id => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,8 +23,8 @@ scene.fog = new THREE.FogExp2(NIGHT, .052);
 
 const T = buildTree(), spinner = new THREE.Group();
 spinner.add(T.tree);
-const sky = makeSky(time), forest = makeForest(renderer, [T.leaves, T.trunk], env), ground = makeGround(), fall = makeSnowfall(time, calm ? 0 : small ? 700 : 1100), dust = makeDust();
-scene.add(sky.group, forest, ground.mesh, spinner, fall.mesh, dust.mesh);
+const sky = makeSky(time), forest = makeForest(renderer, [T.leaves, T.trunk], env), ground = makeGround(), fall = makeSnowfall(time, calm ? 0 : small ? 700 : 1100), dust = makeDust(), meteor = makeMeteor(camera);
+scene.add(sky.group, forest, ground.mesh, spinner, fall.mesh, dust.mesh, meteor.mesh);
 
 const star = topper(); star.position.y = TOP + .3; spinner.add(star);
 const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
@@ -312,7 +312,7 @@ let toastTimer = 0;
 function toast(text) { $('toast').textContent = text; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 3600); }
 
 /* ---------- Vòng lặp ---------- */
-let last = 0, fillAt = 0, twinkleAt = 2, frames = 0, spent = 0;
+let last = 0, fillAt = 0, twinkleAt = 2, meteorAt = 4, frames = 0, spent = 0;
 function frame(ms) {
   const raw = ms / 1000 - last, dt = Math.min(.05, raw || .016); last = ms / 1000; clock += dt;
   time.value = T.time.value = calm ? 1 : clock;
@@ -327,6 +327,10 @@ function frame(ms) {
   }
   boxGlow.intensity += ((boxGlow.userData.on ? 5 : 0) - boxGlow.intensity) * (1 - Math.exp(-dt * 3));
   if (!calm && clock > twinkleAt) { twinkleAt = clock + 1.1 + Math.random() * 1.6; const left = gifts.filter(g => !g.userData.goal), g = left[Math.random() * left.length | 0]; if (g) dust.puff(g.position.x, g.position.y + g.userData.h + .06, g.position.z, 5, true, .1, .45); }
+
+  // sao băng: cách nhau 7 tới 18 giây, thỉnh thoảng có hai vệt liền nhau
+  if (!calm && clock > meteorAt) { meteorAt = clock + (Math.random() < .18 ? 1.5 : 7 + Math.random() * 11); meteor.fire(); }
+  meteor.step(dt);
 
   for (const b of balls) {
     const o = b.over, x = o ? o.x : b.x, z = o ? o.z : b.z, y = o ? o.y + o.r * .84 + b.r * .68 : ground.y(b.x, b.z) + b.r * .84, k = 1 - Math.exp(-dt * (o ? 11 : 20));
@@ -345,5 +349,5 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 resize(); addEventListener('resize', resize);
-Object.assign(window, { noel: { gifts, get balls() { return balls; }, get men() { return men; }, get hung() { return hung; }, get spin() { return spin; }, get ratio() { return ratio; }, camera, spinner, openGift, set view(v) { spin = v[0]; tilt = v[1]; zoom = v[2]; idleAt = 1e9; aim(); } } });
+Object.assign(window, { noel: { gifts, get balls() { return balls; }, get men() { return men; }, get hung() { return hung; }, get spin() { return spin; }, get ratio() { return ratio; }, camera, spinner, openGift, meteor, set view(v) { spin = v[0]; tilt = v[1]; zoom = v[2]; idleAt = 1e9; aim(); } } });
 requestAnimationFrame(ms => { last = ms / 1000; frame(ms); document.documentElement.classList.add('ready'); });
