@@ -5,60 +5,49 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Merry Christmas</title>
 <meta name="description" content="Có vài hộp quà dưới gốc cây đang chờ bạn mở.">
-<meta name="theme-color" content="#04060c">
+<meta name="theme-color" content="#010204">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Merry Christmas">
 <meta property="og:description" content="Có vài hộp quà dưới gốc cây đang chờ bạn mở.">
 <meta property="og:url" content="https://ruymejj.github.io/merry-christmas/">
-<meta property="og:image" content="https://ruymejj.github.io/merry-christmas/preview.jpg">
+<meta property="og:image" content="https://ruymejj.github.io/merry-christmas/preview-3d.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@700&family=Playpen+Sans:wght@400;600&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500&family=Newsreader:ital,opsz,wght@1,6..72,400&family=Pinyon+Script&display=swap">
+<link rel="stylesheet" href="noel.css">
 </head>
 <body>
-<main id="stage">
-  <canvas id="back" aria-hidden="true"></canvas>
-  <svg id="layer" aria-label="Cây thông và các hộp quà">
-    <defs>
-      <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="2.4" fill="#fff" opacity=".5"/><circle cx="12" cy="12" r="2.4" fill="#fff" opacity=".5"/></pattern>
-      <pattern id="lines" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="5" height="12" fill="#fff" opacity=".28"/></pattern>
-      <pattern id="checks" width="18" height="18" patternUnits="userSpaceOnUse"><rect width="9" height="18" fill="#fff" opacity=".2"/><rect width="18" height="9" fill="#fff" opacity=".2"/></pattern>
-    </defs>
-    <g id="world"><g id="gifts"></g><g id="charms"></g></g>
-  </svg>
-  <canvas id="front" aria-hidden="true"></canvas>
-  <header>
-    <h1 lang="en">Merry Christmas</h1>
-    <p>Mở quà, vo tuyết thành người tuyết, rồi lấy charm trong balo treo lên cây nhé.</p>
-  </header>
-  <div id="say" aria-hidden="true"></div>
-  <p id="toast" role="status" aria-live="polite"></p>
-</main>
+<canvas id="view" aria-label="Cây thông Noel 3D. Dùng phím mũi tên trái, phải để xoay cây."></canvas>
+<h1 lang="en">Merry Christmas</h1>
+<div id="keys"></div>
+<p id="toast" role="status" aria-live="polite"></p>
 
-<section id="tray" aria-label="Charm trong balo" hidden>
+<section id="tray" aria-label="Túi charm" hidden>
   <div class="top">
-    <h2>Charm trong balo</h2>
-    <div><button id="clear" type="button">Gỡ hết</button><button id="shut" type="button">Đóng</button></div>
+    <h2>Trang trí cây</h2>
+    <button id="clear" type="button">Gỡ hết</button>
+    <button id="shut" type="button">Xong</button>
   </div>
-  <p>Kéo charm lên cây, hoặc chạm để tự treo. Kéo ra khỏi cây để gỡ.</p>
   <div id="grid"></div>
 </section>
-<button id="bag" type="button" aria-expanded="false" aria-controls="tray" aria-label="Mở balo charm"></button>
+<button id="bag" type="button" aria-expanded="false" aria-controls="tray" aria-label="Mở túi charm"></button>
 
 <dialog id="card" aria-labelledby="wish">
-  <div id="cardGift" aria-hidden="true"></div>
-  <p id="wish" lang="en"></p>
-  <p id="count"></p>
-  <div class="row">
-    <button id="close" type="button">Đóng</button>
-    <button id="next" type="button">Mở hộp khác</button>
+  <div class="paper">
+    <p id="wish" lang="en"></p>
+    <p id="count"></p>
+    <div class="row">
+      <button id="next" type="button">Mở hộp khác</button>
+      <button id="close" type="button">Đóng</button>
+    </div>
   </div>
 </dialog>
-<script src="script.js"></script>
+<p id="nogl" hidden>Trình duyệt này không xem được cảnh 3D. Bạn mở link bằng Safari hoặc Chrome nhé.</p>
+<noscript>Trang này cần bật JavaScript để xem cây thông.</noscript>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>
