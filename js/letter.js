@@ -22,11 +22,14 @@ export function setupLetter({ mailbox, envelope, calm, toast }) {
     const left = Math.ceil((last + WAIT - Date.now()) / 1000);
     if (last && left > 0) { note.textContent = `Bạn vừa gửi một lá rồi, đợi ${left} giây nữa nhé.`; return; }
     busy = true; send.disabled = true; send.textContent = 'Đang gửi'; note.textContent = '';
+    const data = new FormData();
+    for (const [k, v] of Object.entries({ access_key: KEY, subject: `Thư Giáng sinh từ ${name}`, from_name: 'Hộp thư Merry Christmas', name, message })) data.append(k, v);
+    if (email) data.append('email', email);
+    if ($('botcheck').checked) data.append('botcheck', 'true');
     try {
       const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
       const r = await fetch('https://api.web3forms.com/submit', {
-        method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ access_key: KEY, subject: `Thư Giáng sinh từ ${name}`, from_name: 'Hộp thư Merry Christmas', name, ...(email && { email }), message, botcheck: $('botcheck').checked }),
+        method: 'POST', signal: stop.signal, headers: { Accept: 'application/json' }, body: data,
       });
       clearTimeout(timer);
       const out = await r.json().catch(() => ({}));
