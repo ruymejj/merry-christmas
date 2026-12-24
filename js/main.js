@@ -1,7 +1,8 @@
 import { THREE, TAU, V, clamp, lerp, rng, smooth } from './util.js';
 import { WISHES } from './wishes.js';
 import { BASE, TOP, buildTree, radiusAt } from './tree.js';
-import { CHARMS, GIFTS, makeBall, makeCharm, makeGift, makeSack, makeSnowman, topper } from './props.js';
+import { CHARMS, GIFTS, makeBall, makeCharm, makeEnvelope, makeGift, makeMailbox, makeSack, makeSnowman, topper } from './props.js';
+import { setupLetter } from './letter.js';
 import { NIGHT, makeDust, makeEnv, makeForest, makeGround, makeMeteor, makeSky, makeSnowfall } from './world.js';
 
 const $ = id => document.getElementById(id);
@@ -162,6 +163,7 @@ const thumbs = {};
     const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.title = CHARMS[k][0]; b.setAttribute('aria-label', 'Treo ' + CHARMS[k][0]); b.append(thumbs[k]); $('grid').append(b);
   }
   $('bag').append(shot(makeSack(), 288, 1.1));
+  setupLetter({ mailbox: shot(makeMailbox(), 320, 1.06), envelope: shot(makeEnvelope(), 280, 1.1), calm, toast });
   renderer.shadowMap.enabled = shadows;
 }
 
@@ -303,7 +305,7 @@ const lift = e => {
 view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
 view.addEventListener('wheel', e => { e.preventDefault(); zoom = clamp(zoom * Math.exp(-e.deltaY * .0012), 1, 2.6); aim(); }, { passive: false });
 addEventListener('keydown', e => {
-  if ($('card').open) return;
+  if ($('card').open || $('letter').open) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { speed = e.key === 'ArrowLeft' ? -1.6 : 1.6; idleAt = clock + 7; }
   if (e.key === 'Escape' && !$('tray').hidden) { setTray(false); $('bag').focus(); }
 });
@@ -317,7 +319,7 @@ function frame(ms) {
   const raw = ms / 1000 - last, dt = Math.min(.05, raw || .016); last = ms / 1000; clock += dt;
   time.value = T.time.value = calm ? 1 : clock;
   if (act?.type !== 'spin') { spin += speed * dt; speed *= Math.exp(-dt * 1.9); }
-  if (!act && !drag && !calm && $('tray').hidden && !$('card').open && clock > idleAt) spin += dt * .11 * smooth(0, 2, clock - idleAt);
+  if (!act && !drag && !calm && $('tray').hidden && !$('card').open && !$('letter').open && clock > idleAt) spin += dt * .11 * smooth(0, 2, clock - idleAt);
   spinner.rotation.y = spin;
   halo.material.opacity = calm ? .8 : .72 + .2 * Math.sin(clock * 1.4);
 
@@ -348,6 +350,7 @@ function frame(ms) {
   if (document.visibilityState === 'visible' && clock > 1.5 && raw < .5) { frames++; spent += raw; if (spent > 1.6) { if (frames / spent < 38) { if (ratio > 1) { ratio = Math.max(1, ratio - .35); resize(); } else if (moon.castShadow) moon.castShadow = false; } frames = spent = 0; } }
   requestAnimationFrame(frame);
 }
-resize(); addEventListener('resize', resize);
+// bàn phím điện thoại làm đổi chiều cao: chờ đóng thư rồi mới chỉnh lại khung hình
+resize(); addEventListener('resize', () => $('letter').open || resize()); $('letter').addEventListener('close', () => setTimeout(resize, 350));
 Object.assign(window, { noel: { gifts, get balls() { return balls; }, get men() { return men; }, get hung() { return hung; }, get spin() { return spin; }, get ratio() { return ratio; }, camera, spinner, openGift, meteor, set view(v) { spin = v[0]; tilt = v[1]; zoom = v[2]; idleAt = 1e9; aim(); } } });
 requestAnimationFrame(ms => { last = ms / 1000; frame(ms); document.documentElement.classList.add('ready'); });

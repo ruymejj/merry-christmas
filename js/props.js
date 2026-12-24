@@ -293,3 +293,29 @@ export function makeSack() {
   const star = mesh(facetStar(5, .1, .043, .024), M.gold); star.position.set(.02, .3, .425); star.rotation.x = -.05; cord.add(star);
   return group(mesh(g, M.velvet), cord);
 }
+
+/* ---------- Hộp thư phủ tuyết và phong thư ---------- */
+export function makeMailbox() {
+  const R = .3, tall = .3, D = 1.02, g = new THREE.Group();
+  const arch = (r, low) => { const s = new THREE.Shape(); s.moveTo(-r, low); s.lineTo(r, low); s.lineTo(r, 0); s.absarc(0, 0, r, 0, Math.PI, false); s.lineTo(-r, low); return s; };
+  const paint = phys({ color: 0x86101b, metalness: .25, roughness: .36, clearcoat: .6, clearcoatRoughness: .25 });
+  g.add(mesh(extrude(arch(R, -tall), D, .012), paint), mesh(extrude(arch(R + .022, -tall - .022), .07, .014).translate(0, 0, D / 2), paint));
+  g.add(mesh(extrude(arch(R - .05, -tall + .05), .02, .008).translate(0, 0, D / 2 + .036), paint));
+  // tay nắm, khe thư, cờ báo
+  g.add(mesh(mergeGeometries([new THREE.TorusGeometry(.045, .012, 10, 24, Math.PI).translate(0, .1, D / 2 + .05), new THREE.SphereGeometry(.02, 14, 10).translate(-.045, .1, D / 2 + .05), new THREE.SphereGeometry(.02, 14, 10).translate(.045, .1, D / 2 + .05)]), M.gold));
+  g.add(mesh(mergeGeometries([new THREE.BoxGeometry(.34, .012, .02).translate(0, -.05, D / 2 + .05), new THREE.BoxGeometry(.34, .012, .02).translate(0, -.1, D / 2 + .05)]), M.gold), mesh(new THREE.BoxGeometry(.32, .042, .012).translate(0, -.075, D / 2 + .046), M.coal));
+  g.add(mesh(mergeGeometries([new THREE.BoxGeometry(.018, .42, .045).translate(R + .025, .13, .1), new THREE.BoxGeometry(.018, .13, .2).translate(R + .025, .29, .02), new THREE.CylinderGeometry(.035, .035, .03, 18).rotateZ(Math.PI / 2).translate(R + .02, -.06, .1)]), M.gold));
+  // tuyết đọng trên nóc
+  const s = new THREE.Shape(), n = 26, P = (i, k) => { const u = i / n, a = lerp(.3, Math.PI - .42, u), r = R + k * (.014 + .1 * Math.sin(u * Math.PI) ** .7 * (1 + .12 * Math.sin(u * 17))); return [Math.cos(a) * r, Math.sin(a) * r]; };
+  s.moveTo(...P(0, 0)); for (let i = 1; i <= n; i++) s.lineTo(...P(i, 1)); for (let i = n; i >= 0; i--) s.lineTo(...P(i, 0));
+  g.add(mesh(extrude(s, D + .12, .03, 6).translate(0, 0, .015), M.fleece));
+  g.add(mesh(new THREE.BoxGeometry(.13, .62, .13).translate(0, -tall - .32, -.05), M.wood));
+  const drift = mesh(ballGeo.clone().scale(.34, .1, .3).translate(0, -tall - .62, -.03), M.snow); g.add(drift);
+  g.rotation.set(.1, -.62, 0); return group(g);
+}
+export function makeEnvelope() {
+  const paper = std({ color: 0xefe4cf, roughness: .85, normalMap: grain, normalScale: new THREE.Vector2(.2, .2) }), flap = new THREE.Shape();
+  flap.moveTo(-.49, .33); flap.lineTo(.49, .33); flap.lineTo(.03, -.04); flap.lineTo(-.03, -.04);
+  return group(mesh(new RoundedBoxGeometry(1, .68, .03, 2, .01), paper), mesh(extrude(flap, .016, .005).translate(0, 0, .024), std({ color: 0xcdb68f, roughness: .85 })),
+    mesh(new THREE.CylinderGeometry(.085, .09, .03, 32).rotateX(Math.PI / 2).translate(0, -.02, .045), M.berry), mesh(facetStar(5, .05, .021, .012).translate(0, -.02, .06), M.gold));
+}

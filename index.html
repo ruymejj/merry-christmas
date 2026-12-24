@@ -39,6 +39,27 @@
 </section>
 <button id="bag" type="button" aria-expanded="false" aria-controls="tray" aria-label="Mở túi charm"></button>
 
+<button id="mail" type="button" aria-haspopup="dialog" aria-label="Viết thư cho Gonnie"></button>
+
+<dialog id="letter" aria-labelledby="letterTitle">
+  <form id="letterForm" class="paper" novalidate>
+    <h2 id="letterTitle">Viết thư cho Gonnie</h2>
+    <label for="from">Tên của bạn</label>
+    <input id="from" name="name" autocomplete="name" maxlength="80">
+    <label for="message">Lời nhắn</label>
+    <textarea id="message" name="message" rows="6" maxlength="3000"></textarea>
+    <label for="reply">Mail của bạn, nếu muốn được trả lời</label>
+    <input id="reply" name="email" type="email" autocomplete="email" inputmode="email" maxlength="120">
+    <input id="botcheck" name="botcheck" type="checkbox" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p id="letterNote" role="alert"></p>
+    <div class="row">
+      <button id="send" type="submit">Gửi thư</button>
+      <button id="letterClose" type="button">Đóng</button>
+    </div>
+    <p class="via">Thư được chuyển tới mail của Gonnie qua Web3Forms.</p>
+  </form>
+</dialog>
+
 <dialog id="card" aria-labelledby="wish">
   <div class="paper">
     <p id="wish" lang="en"></p>
