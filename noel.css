@@ -53,11 +53,10 @@ h2{flex:1;margin:0;font:italic 400 24px/1.2 Newsreader,Georgia,serif}
 #next,#send{background:var(--wine);color:#fff8ec}
 #next[hidden]{display:none}
 #card :focus-visible,#letter :focus-visible{outline-color:var(--wine)}
-#mail{position:fixed;right:max(24px,env(safe-area-inset-right));top:max(20px,env(safe-area-inset-top));width:128px;height:128px;padding:0;z-index:1;transition:transform .3s}
-#mail canvas{width:100%;height:100%;display:block;filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
+#mail{position:fixed;right:calc(max(12px,env(safe-area-inset-right)) + 106px);bottom:max(14px,env(safe-area-inset-bottom));width:100px;height:100px;padding:0;z-index:1;transition:transform .3s}
+#mail canvas{width:100%;height:100%;display:block;filter:drop-shadow(0 6px 7px rgba(8,14,36,.55))}
 #mail:hover{transform:translateY(-3px)}
-@media(max-width:999px){#mail{right:max(8px,env(safe-area-inset-right));top:calc(max(20px,env(safe-area-inset-top)) + 58px);width:84px;height:84px}#toast{left:16px;transform:none;text-align:left;max-width:min(360px,calc(100% - 116px))}}
-@media(max-height:480px){#mail{top:8px;width:72px;height:72px}}
+@media(max-width:700px){#mail{width:88px;height:88px;right:calc(max(12px,env(safe-area-inset-right)) + 102px)}}
 #letter{max-height:calc(100dvh - 24px);overflow:auto}
 #letter .paper{padding:clamp(20px,5vw,30px) clamp(16px,5vw,32px) 12px;text-align:left}
 #letter h2{margin-bottom:14px;font-size:clamp(27px,7vw,33px);text-align:center}

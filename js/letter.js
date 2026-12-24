@@ -4,10 +4,10 @@ const WAIT = 30000; // khoảng nghỉ giữa hai lá thư
 
 const $ = id => document.getElementById(id);
 
-export function setupLetter({ mailbox, envelope, calm, toast }) {
+export function setupLetter({ button, envelope, calm, toast }) {
   const box = $('letter'), form = $('letterForm'), send = $('send'), note = $('letterNote');
   let last = 0, busy = false;
-  $('mail').append(mailbox);
+  $('mail').append(button);
   $('mail').onclick = () => { note.textContent = ''; box.showModal(); };
   $('letterClose').onclick = () => box.close();
   const bad = (id, text) => { note.textContent = text; $(id).focus(); };
@@ -42,7 +42,7 @@ export function setupLetter({ mailbox, envelope, calm, toast }) {
     } finally { busy = false; send.disabled = false; send.textContent = 'Gửi thư'; }
   });
 
-  /* phong thư bay vào hộp */
+  /* thư vừa viết bay về chỗ phong bì phủ tuyết */
   function fly(from) {
     if (calm) return;
     const to = $('mail').getBoundingClientRect(), x0 = from.left + from.width / 2 - 70, y0 = from.top + from.height / 2 - 70, x1 = to.left + to.width / 2 - 70, y1 = to.top + to.height / 2 - 70;
@@ -51,8 +51,8 @@ export function setupLetter({ mailbox, envelope, calm, toast }) {
       { transform: `translate(${x0}px,${y0 + 30}px) scale(1.1)`, opacity: 0 },
       { transform: `translate(${x0}px,${y0}px) scale(1.25)`, opacity: 1, offset: .25 },
       { transform: `translate(${(x0 + x1) / 2}px,${Math.min(y0, y1) + Math.abs(y0 - y1) * .3}px) scale(.85) rotate(-9deg)`, opacity: 1, offset: .65 },
-      { transform: `translate(${x1}px,${y1}px) scale(.16) rotate(4deg)`, opacity: 1, offset: .96 },
-      { transform: `translate(${x1}px,${y1}px) scale(.1)`, opacity: 0 },
+      { transform: `translate(${x1}px,${y1}px) scale(.55) rotate(4deg)`, opacity: 1, offset: .96 },
+      { transform: `translate(${x1}px,${y1}px) scale(.5)`, opacity: 0 },
     ], { duration: 1700, easing: 'cubic-bezier(.45,.05,.3,1)' }).onfinish = () => envelope.remove();
   }
 }
