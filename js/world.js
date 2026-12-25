@@ -1,10 +1,10 @@
-import { THREE, TAU, V, canvas, clamp, noise, normalTexture, rng, texture } from './util.js';
+import { THREE, TAU, V, canvas, clamp, noise, normalTexture, rng, smooth, texture } from './util.js';
 
 export const NIGHT = new THREE.Color(.0062, .0088, .0165);
 
 /* Mặt đất gợn nhẹ */
 export const h0 = (x, z) => .05 * Math.sin(x * .7 + 1) * Math.cos(z * .6) + .018 * Math.sin(x * 1.9 + z * 1.3) + .1 * Math.exp(-(x * x + z * z) / .5)
-  + clamp((-z - 5) / 26, 0, 1) ** 1.4 * (.5 + .4 * Math.sin(x * .16 + 2)) - .055;
+  + clamp((-z - 5) / 26, 0, 1) ** 1.4 * (.5 + .4 * Math.sin(x * .16 + 2)) + smooth(-22, -39, z) * 1.5 - .055;
 
 /* Môi trường phản chiếu cho kim loại, thuỷ tinh */
 export function makeEnv(renderer) {
@@ -50,25 +50,29 @@ export function makeSky(time) {
 }
 
 /* Rừng thông xa: chụp chính cây 3D thành ảnh rồi trồng lại phía sau */
-export function makeForest(renderer, source, env) {
+export function makeForest(renderer, source, env, small = []) {
   const rt = new THREE.WebGLRenderTarget(384, 768, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 });
   const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1.62, 1.62, 4.5, .0, .1, 20);
   cam.position.set(0, 0, 8); s.environment = env; s.environmentIntensity = .5;
   const moon = new THREE.DirectionalLight(0xa8c4ff, 1.6); moon.position.set(-5, 6, 4); s.add(moon, ...source.map(o => o.clone()));
   renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(s, cam); renderer.setRenderTarget(null);
-  const n = 170, q = rng(41), im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1.39).translate(0, .68, 0), new THREE.MeshBasicMaterial({ map: rt.texture, alphaTest: .35, side: THREE.DoubleSide, fog: false }), n);
+  const n = 250, BACK = 70, q = rng(41), im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1.39).translate(0, .68, 0), new THREE.MeshBasicMaterial({ map: rt.texture, alphaTest: .35, side: THREE.DoubleSide, fog: false }), n + small.length);
   const m = new THREE.Matrix4(), c = new THREE.Color(), e = new THREE.Quaternion();
   for (let i = 0; i < n; i++) {
-    const z = -13 - (i / n) ** .7 * 25, x = (q() * 2 - 1) * (10 + -z * .6), near = Math.abs(x) < 3 && z > -18 ? 4 * Math.sign(x || 1) : 0, k = 1.1 + q() ** 1.6 * 1.7;
-    m.compose(V(x + near, h0(x + near, z) - .12, z), e, V(k * (q() > .5 ? 1 : -1), k * (.9 + q() * .35), 1)); im.setMatrixAt(i, m);
+    // hàng cây sau làng, rồi tới cây hai bên; chừa khoảng giữa cho ngôi làng
+    const back = i < BACK, z = back ? -37.6 - q() * 3.8 : -13 - ((i - BACK) / (n - BACK)) ** .7 * 24, k = (back ? 1.5 : 1.1) + q() ** 1.6 * 1.5, open = 8.6 + (-z - 13) * .31;
+    let x = (q() * 2 - 1) * (10 + -z * .6); if (!back && Math.abs(x) < open) x = Math.sign(x || 1) * (open + q() * 9);
+    m.compose(V(x, h0(x, z) - .12, z), e, V(k * (q() > .5 ? 1 : -1), k * (.9 + q() * .35), 1)); im.setMatrixAt(i, m);
     im.setColorAt(i, c.setRGB(.36, .5, .8).multiplyScalar((.09 + q() * .1) * (1 + (i / n) * .5)));
   }
+  // vài cây nhỏ xen giữa các căn nhà
+  small.forEach(([x, z, k], i) => { m.compose(V(x, h0(x, z) - .05, z), e, V(k, k, 1)); im.setMatrixAt(n + i, m); im.setColorAt(n + i, c.setRGB(.42, .5, .62).multiplyScalar(.3)); });
   return im;
 }
 
 /* ---------- Mặt tuyết có thể lún ---------- */
 const TW = 384, TH = 256, X0 = -7.5, Z0 = -2.5, SX = 15, SZ = 10;
-export function makeGround() {
+export function makeGround(village) {
   const trail = new Float32Array(TW * TH), half = new Uint16Array(TW * TH);
   const tex = new THREE.DataTexture(half, TW, TH, THREE.RedFormat, THREE.HalfFloatType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
@@ -83,11 +87,11 @@ export function makeGround() {
   const mat = new THREE.MeshStandardMaterial({ color: 0xe3ecfb, roughness: .88, normalMap: normalTexture(noise(256, 6, 5, 61), 256, 4.2), normalScale: new THREE.Vector2(.8, .8), envMapIntensity: .5 });
   const time = { value: 0 };
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uTrail: { value: tex } });
+    Object.assign(s.uniforms, { uTrail: { value: tex }, uVillage: { value: village } });
     const box = `vec2((position.x - (${X0.toFixed(1)})) / ${SX.toFixed(1)}, (position.z - (${Z0.toFixed(1)})) / ${SZ.toFixed(1)})`;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D uTrail; varying vec2 vT; varying vec3 vP;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvT = ${box}; vP = position; transformed.y += texture2D(uTrail, vT).r;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uTrail; varying vec2 vT; varying vec3 vP; float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uTrail, uVillage; varying vec2 vT; varying vec3 vP; float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec2 px = vec2(1.5 / ${TW}., 1.5 / ${TH}.);
         float dx = texture2D(uTrail, vT + vec2(px.x, 0.)).r - texture2D(uTrail, vT - vec2(px.x, 0.)).r, dz = texture2D(uTrail, vT + vec2(0., px.y)).r - texture2D(uTrail, vT - vec2(0., px.y)).r;
@@ -95,7 +99,10 @@ export function makeGround() {
         diffuseColor.rgb *= 1. + clamp(texture2D(uTrail, vT).r, -.12, 0.) * 2.4;`)
       .replace('#include <emissivemap_fragment>', `vec2 cell = floor(vP.xz * 70.); float h = hs(cell); vec2 f = fract(vP.xz * 70.) - .5;
         float far = 1. - smoothstep(8., 15., length(vViewPosition));
-        totalEmissiveRadiance += vec3(.8,.9,1.) * step(.992, h) * far * pow(max(0., sin(h * 9000. + dot(normalize(vViewPosition), vec3(37., 53., 41.)))), 10.) * (1. - smoothstep(.1, .45, length(f))) * .8;`);
+        totalEmissiveRadiance += vec3(.8,.9,1.) * step(.992, h) * far * pow(max(0., sin(h * 9000. + dot(normalize(vViewPosition), vec3(37., 53., 41.)))), 10.) * (1. - smoothstep(.1, .45, length(f))) * .8;`)
+      // ánh đèn của ngôi làng xa, cộng sau lớp sương
+      .replace('#include <fog_fragment>', `#include <fog_fragment>
+        if (vP.z < -16.) { vec3 lamp = texture2D(uVillage, vec2((vP.x + 20.) / 40., -(vP.z + 16.) / 26.)).rgb; gl_FragColor.rgb += lamp * (.72 + .5 * (normal.x + normal.y - .6)) + vec3(.018, .026, .048) * (1. - smoothstep(-24., -16., vP.z)); }`);
   };
   const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true;
   let dirty = false, any = false;
@@ -155,7 +162,7 @@ export function makeDust() {
         if (b.life <= 0) { pos[i * 3 + 1] = -99; return; }
         b.life -= dt * b.rate; b.vy -= dt * (b.gold ? .55 : 2.6); b.vx *= .985; b.vz *= .985; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
         pos.set([b.x, b.y, b.z], i * 3);
-        const k = Math.max(0, b.life) * (b.gold ? .5 + .5 * Math.sin(t * 14 + b.tw) : .55); col.set(b.gold ? [1, .72, .3, k] : [.85, .92, 1, k], i * 4);
+        const k = Math.max(0, b.life) * (b.gold ? .5 + .5 * Math.sin(t * 14 + b.tw) : .55); col.set(Array.isArray(b.gold) ? [...b.gold, k] : b.gold ? [1, .72, .3, k] : [.85, .92, 1, k], i * 4);
       });
       A.needsUpdate = C.needsUpdate = true;
     },

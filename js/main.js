@@ -2,6 +2,8 @@ import { THREE, TAU, V, clamp, lerp, rng, smooth } from './util.js';
 import { WISHES } from './wishes.js';
 import { BASE, TOP, buildTree, motion, radiusAt, sway } from './tree.js';
 import { CHARMS, GIFTS, makeBall, makeCharm, makeEnvelope, makeGift, makeSack, makeSnowyEnvelope, makeSnowman, topper } from './props.js';
+import { HIGH, LOW, MOST, STEP, makeTrails } from './trail.js';
+import { makeVillage } from './village.js';
 import { setupLetter } from './letter.js';
 import { NIGHT, makeDust, makeEnv, makeForest, makeGround, makeMeteor, makeSky, makeSnowfall } from './world.js';
 
@@ -24,8 +26,9 @@ scene.fog = new THREE.FogExp2(NIGHT, .052);
 
 const T = buildTree(), spinner = new THREE.Group();
 spinner.add(T.tree);
-const sky = makeSky(time), forest = makeForest(renderer, [T.leaves, T.trunk], env), ground = makeGround(), fall = makeSnowfall(time, calm ? 0 : small ? 700 : 1100), dust = makeDust(), meteor = makeMeteor(camera);
-scene.add(sky.group, forest, ground.mesh, spinner, fall.mesh, dust.mesh, meteor.mesh);
+const village = makeVillage(time), trails = makeTrails(time); spinner.add(trails.group);
+const sky = makeSky(time), forest = makeForest(renderer, [T.leaves, T.trunk], env, village.pines), ground = makeGround(village.glow), fall = makeSnowfall(time, calm ? 0 : small ? 700 : 1100), dust = makeDust(), meteor = makeMeteor(camera);
+scene.add(sky.group, forest, village.group, ground.mesh, spinner, fall.mesh, dust.mesh, meteor.mesh);
 
 const star = topper(); star.position.y = TOP + .3; spinner.add(star);
 const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
@@ -122,7 +125,7 @@ function resize() {
   dist = tall / 2 / Math.tan(camera.fov * Math.PI / 360); aimY = TOP + .6 + tall * head - tall / 2;
   scene.fog.density = .6 / dist;
   const k = H * ratio / Math.tan(camera.fov * Math.PI / 360) / 2;
-  T.scale.value = fall.scale.value = dust.scale.value = k; sky.px.value = ratio * clamp(H / 900, .8, 1.3);
+  T.scale.value = fall.scale.value = dust.scale.value = village.scale.value = trails.scale.value = k; sky.px.value = ratio * clamp(H / 900, .8, 1.3);
   aim();
 }
 function aim() {
@@ -175,7 +178,7 @@ const step = k => { if (picked) { resizeCharm(picked, picked.h.size * k); nudge(
 $('smaller').onclick = () => step(1 / 1.2); $('bigger').onclick = () => step(1.2);
 $('unhook').onclick = () => { if (picked) { remove(picked); save(); refresh(); } };
 const remove = c => { detach(c); hung = hung.filter(o => o !== c); };
-const refresh = () => { $('clear').style.visibility = hung.length ? '' : 'hidden'; };
+const refresh = () => { $('clear').style.visibility = hung.length || lines.length ? '' : 'hidden'; };
 function hang(k, a, y) {
   if (hung.length >= LIMIT) { toast('Cây đã kín charm, gỡ bớt vài cái nhé.'); return; }
   const c = attach(k, a, y); hung.push(c); nudge(c.h, 2.2); select(c); save(); refresh();
@@ -190,6 +193,81 @@ function hangAuto(k) {
   if (far < .27) { speed = 2.1; idleAt = clock + 6; toast('Mặt này kín rồi, mình xoay sang mặt khác nhé.'); }
 }
 try { const old = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(old)) hung = old.filter(c => c && Object.hasOwn(CHARMS, c.k) && Number.isFinite(c.a) && c.y > BASE && c.y < TOP).slice(0, LIMIT).map(c => attach(c.k, c.a, c.y, clamp(Number(c.s) || 1, MIN, MAX))); } catch { /* chưa có */ }
+
+/* ---------- Vệt sáng ---------- */
+const LINES = 'merry-christmas-3d-lines', MANY = 24, TINTS = [['#ffc24a', 'Vàng'], ['#dfeaff', 'Trắng bạc'], ['#ff4d58', 'Đỏ'], ['#ff7fcb', 'Hồng'], ['#a77bff', 'Tím'], ['#3f8cff', 'Xanh dương'], ['#4dffa0', 'Xanh lá']];
+let lines = [], chosen = null, drawing = false, tint = TINTS[0][0], stroke = null, coil = null, tipAt = 0;
+const saveLines = () => { try { localStorage.setItem(LINES, JSON.stringify(lines.map(t => t.data()))); } catch { /* chế độ riêng tư hoặc hết chỗ */ } };
+try { const old = JSON.parse(localStorage.getItem(LINES)); if (Array.isArray(old)) lines = old.slice(0, MANY).map(trails.restore).filter(Boolean); } catch { /* chưa có */ }
+const dropLine = t => { t.free(); lines = lines.filter(o => o !== t); if (chosen === t) choose(null); saveLines(); syncBrush(); refresh(); };
+function syncBrush() {
+  $('brush').hidden = !drawing && !chosen;
+  $('brushTitle').textContent = chosen ? 'Đổi màu vệt sáng' : 'Vẽ vệt sáng'; $('undo').textContent = chosen ? 'Gỡ vệt này' : 'Xóa nét cuối';
+  $('undo').style.visibility = chosen || lines.length ? '' : 'hidden'; $('wrap').hidden = !!chosen;
+  const c = chosen ? chosen.color : tint; let known = false;
+  for (const b of $('colours').querySelectorAll('button')) { const on = b.dataset.c === c; known ||= on; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  $('colours').querySelector('label').classList.toggle('on', !known);
+}
+function choose(t) { if (chosen) chosen.boost = 1; chosen = t; if (t) { t.boost = 1.5; select(null); } syncBrush(); }
+function setDraw(on) { drawing = on; if (on) { setTray(false); select(null); } choose(null); if (on) toast('Vuốt trên cây để vẽ. Giữ tay ở mép cây, cây sẽ tự xoay để bạn vẽ vòng ra sau.'); }
+function setTint(c, done = true) { if (chosen) { chosen.color = c; if (done) saveLines(); } else tint = c; syncBrush(); }
+for (const [c, name] of TINTS) { const b = document.createElement('button'); b.type = 'button'; b.dataset.c = c; b.style.setProperty('--c', c); b.title = name; b.setAttribute('aria-label', 'Màu ' + name.toLowerCase()); b.onclick = () => setTint(c); $('colours').append(b); }
+{
+  const l = document.createElement('label'), i = document.createElement('input'); i.type = 'color'; i.value = '#ff9a3c'; l.title = 'Màu khác'; i.setAttribute('aria-label', 'Chọn màu khác');
+  i.oninput = () => setTint(i.value, false); i.onchange = () => setTint(i.value); l.append(i); $('colours').append(l);
+}
+const full = () => { if (lines.length < MANY) return false; toast('Cây đã nhiều vệt sáng, xóa bớt vài nét nhé.'); return true; };
+/* điểm trên mặt cây gần ngón tay nhất; ra ngoài mép thì bám theo mép */
+const axisAt = V();
+function grab(x, y) {
+  const px = v => { axisAt.set(0, v, 0).project(camera); return [(axisAt.x + 1) / 2 * W, (1 - axisAt.y) / 2 * H]; }, [cx, hi] = px(HIGH), [, lo] = px(LOW + .12);
+  y = clamp(y, hi, lo); let far = x, near = cx, p = onShell(x, y);
+  if (!p) for (let i = 0; i < 9; i++) { const mid = (far + near) / 2, q = onShell(mid, y); if (q) { near = mid; p = q; } else far = mid; }
+  if (!p) return null;
+  const half = Math.max(36, radiusAt(p.y) * (lo - hi) / (HIGH - LOW));
+  return { ...p, off: (x - cx) / half };
+}
+const onShell = (x, y) => { shoot(x, y); const p = hit([T.shell]); if (!p) return null; const l = spinner.worldToLocal(p.point); return { a: Math.atan2(l.x, l.z), y: clamp(l.y, LOW, HIGH) }; };
+function beginStroke(x, y) { const p = grab(x, y); if (!p || full()) return null; choose(null); const t = trails.trail(tint); t.add(p.a, p.y); return stroke = { t, a: p.a, y: p.y, x, sy: y }; }
+/* mỗi khung hình: đầu bút đuổi theo ngón tay thật êm, ở gần mép thì cây tự xoay */
+function draw(dt) {
+  if (coil) {
+    const { t } = coil; coil.f = Math.min(1, coil.f + (calm ? 1 : dt / 4.2)); const n = Math.round(coil.f * coil.n);
+    for (let i = t.pts.length; i <= n; i++) { const f = i / coil.n; t.add(coil.a + coil.turn * f, lerp(LOW + .16, HIGH - .12, f ** .9) + Math.sin(f * 23) * .025); }
+    if (!calm) spin -= coil.turn * dt / 4.2 * .8;
+    tip(t); if (coil.f >= 1) { coil = null; saveLines(); }
+  }
+  if (!stroke) return;
+  const s = stroke, p = grab(s.x, s.sy); if (!p) return;
+  const e = Math.abs(p.off); if (e > .6) spin -= Math.sign(p.off) * smooth(.6, 1.05, e) * 1.9 * dt;
+  const k = 1 - Math.exp(-dt * 13), a0 = s.a, y0 = s.y; s.a += (((p.a - s.a) % TAU + TAU * 1.5) % TAU - Math.PI) * k; s.y += (p.y - s.y) * k;
+  const last = s.t.pts.at(-1), r = radiusAt(s.y) + .075, d = Math.hypot((s.a - last[0]) * r, s.y - last[1]), n = Math.floor(d / STEP);
+  for (let i = 1; i <= n && s.t.pts.length < MOST; i++) s.t.add(lerp(last[0], s.a, i / n), lerp(last[1], s.y, i / n));
+  if (n) tip(s.t);
+}
+function tip(t) { if (calm || clock < tipAt) return; tipAt = clock + .035; const w = spinner.localToWorld(t.at.at(-1).clone()), c = new THREE.Color(t.color); dust.puff(w.x, w.y, w.z, 2, [.35 + c.r * .65, .35 + c.g * .65, .35 + c.b * .65], .02, .16); }
+function endStroke(keep = true) {
+  if (!stroke) return; const { t } = stroke; stroke = null;
+  if (!keep || t.length < .12) { t.free(); return; }
+  lines.push(t); saveLines(); syncBrush(); refresh();
+}
+/* vệt sáng nằm dưới ngón tay, chỉ tính mặt đang nhìn thấy */
+function lineAt(x, y) {
+  let best = null, near = 17;
+  for (const t of lines) t.at.forEach((p, i) => { if (Math.cos(t.pts[i][0] + spin) < .05) return; spinner.localToWorld(spot.copy(p)).project(camera); const d = Math.hypot((spot.x + 1) / 2 * W - x, (1 - spot.y) / 2 * H - y); if (d < near) { near = d; best = t; } });
+  return best;
+}
+$('streak').onclick = () => setDraw(true);
+$('brushDone').onclick = () => { setDraw(false); $('bag').focus({ preventScroll: true }); };
+$('undo').onclick = () => { if (coil) return; if (chosen || lines.length) dropLine(chosen || lines.at(-1)); };
+$('wrap').onclick = () => { if (coil || stroke || full()) return; const t = trails.trail(tint), turn = TAU * 5; coil = { t, a: -spin - .6, turn, f: 0, n: 900 }; lines.push(t); speed = 0; syncBrush(); refresh(); };
+{
+  const c = $('streakArt'), g = c.getContext('2d'), q = rng(8), at = t => [16 + t * 304, 56 + Math.sin(t * 7.4 + .4) * 27 * (1 - t * .35)];
+  g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+  for (const [w, s] of [[13, 'rgba(255,170,60,.07)'], [7, 'rgba(255,176,70,.16)'], [2.6, '#ffc24a'], [1.2, '#fff4d8']]) { g.lineWidth = w; g.strokeStyle = s; g.beginPath(); for (let t = 0; t <= 1; t += .01) g.lineTo(...at(t)); g.stroke(); }
+  for (let i = 0; i < 46; i++) { const [x, y] = at(q()), r = 1 + q() * 1.6; g.fillStyle = `rgba(255,232,180,${.4 + q() * .6})`; g.beginPath(); g.arc(x + (q() - .5) * 16, y + (q() - .5) * 16, r, 0, TAU); g.fill(); }
+  for (const t of [.17, .46, .83]) { const [x, y] = at(t); g.fillStyle = '#fff6de'; for (const [a, b] of [[15, 1.3], [1.3, 15]]) { g.beginPath(); g.ellipse(x, y, a, b, 0, 0, TAU); g.fill(); } }
+}
 
 /* ảnh thu nhỏ chụp từ chính mẫu 3D */
 const thumbs = {};
@@ -212,10 +290,10 @@ const thumbs = {};
   renderer.shadowMap.enabled = shadows;
 }
 
-const setTray = on => { $('tray').hidden = !on; $('bag').setAttribute('aria-expanded', on); $('bag').setAttribute('aria-label', on ? 'Đóng túi charm' : 'Mở túi charm'); };
+const setTray = on => { if (on && (drawing || chosen)) setDraw(false); $('tray').hidden = !on; $('bag').setAttribute('aria-expanded', on); $('bag').setAttribute('aria-label', on ? 'Đóng túi charm' : 'Mở túi charm'); };
 $('bag').onclick = () => { setTray($('tray').hidden); if (!$('tray').hidden && getComputedStyle($('bag')).visibility === 'hidden') $('shut').focus({ preventScroll: true }); };
 $('shut').onclick = () => { setTray(false); $('bag').focus(); };
-$('clear').onclick = () => { hung.forEach(detach); hung = []; save(); refresh(); };
+$('clear').onclick = () => { if (coil) return; hung.forEach(detach); hung = []; save(); lines.forEach(t => t.free()); lines = []; saveLines(); refresh(); };
 refresh();
 
 let drag = null;
@@ -320,14 +398,15 @@ function pick(x, y) {
 }
 const turn = (dx, dy) => { spin += dx * .0085; speed = clamp(lerp(speed, dx * .3, .5), -3, 3); tilt = clamp(tilt + dy * .0022, .035, .62); aim(); };
 view.addEventListener('pointerdown', e => {
-  if (e.button) return;
+  if (e.button || coil) return;
   fingers.set(e.pointerId, [e.clientX, e.clientY]); view.setPointerCapture(e.pointerId);
-  if (fingers.size === 2) { if (act?.b) release(act.b);
+  if (fingers.size === 2) { if (act?.b) release(act.b); endStroke(stroke?.t.length > .5);
     const [a, b] = [...fingers.values()], c = act?.c || pick((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).c; // chụm trên charm thì đổi cỡ charm
     if (act?.c) act.c.o.visible = true;
     act = { type: 'pinch', c }; if (c) select(c); pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); return; }
   if (fingers.size > 2) return;
   act = { ...pick(e.clientX, e.clientY), id: e.pointerId, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, far: 0 }; speed = 0;
+  if (drawing && act.type !== 'gift') act = { ...act, type: act.leaf || act.c ? 'draw' : 'spin', b: null, m: null, c: null };
   if (act.b) { const p = onGround(e.clientX, e.clientY, act.b.r); act.off = p ? [act.b.x - p.x, act.b.z - p.z] : [0, 0]; }
   if (act.m) { const p = onGround(e.clientX, e.clientY, .3); act.off = p ? [act.m.x - p.x, act.m.z - p.z] : [0, 0]; }
 });
@@ -343,6 +422,7 @@ view.addEventListener('pointermove', e => {
   view.style.cursor = 'grabbing';
   if (act.type === 'gift') act.type = 'spin';
   if (act.type === 'snow') { act.b = newBall(act.p); act.off = [0, 0]; act.type = 'ball'; }
+  if (act.type === 'draw') { if (!stroke && !act.done) { act.done = !beginStroke(act.x, act.y); } if (stroke) { stroke.x = e.clientX; stroke.sy = e.clientY; } }
   if (act.type === 'spin') turn(dx, dy);
   else if (act.type === 'ball') { const p = onGround(e.clientX, e.clientY, act.b.r); if (p) roll(act.b, p.add(V(act.off[0], 0, act.off[1])), e.clientX, e.clientY); }
   else if (act.type === 'man') { const p = onGround(e.clientX, e.clientY, .3); if (p) { p.x += act.off[0]; p.z += act.off[1]; clear(p, act.m.g.userData.R); act.m.x = p.x; act.m.z = p.z; } }
@@ -354,6 +434,11 @@ const lift = e => {
   if (!act || e.pointerId !== act.id) return;
   const a = act; act = null; idleAt = clock + 7; view.style.cursor = '';
   if (a.type === 'gift' && a.far < 6 && e.type === 'pointerup') openGift(a.g.userData.i);
+  if (a.type === 'draw') endStroke();
+  const line = a.far < 6 && e.type === 'pointerup' && (a.leaf || a.type === 'draw') ? lineAt(e.clientX, e.clientY) : null;
+  if (line) { choose(line); return; }
+  if (chosen && a.far < 6) choose(null);
+  if (a.type === 'draw') return;
   if (a.far < 6 && e.type === 'pointerup') { select(a.type === 'charm' ? a.c : null); if (a.type === 'charm') nudge(a.c.h, 1.8); else if (a.leaf) shake(a.leaf, a.at); }
   if (a.type === 'ball' && a.far >= 6) release(a.b);
   if (a.type === 'man' && a.far >= 6) { const R = a.m.g.userData.R; clearIcons(a.m, a.m.g.position.y + R, R, R * 2); }
@@ -381,6 +466,7 @@ addEventListener('keydown', e => {
     else if (e.key === 'Delete' || e.key === 'Backspace') $('unhook').click();
     else if (e.key === 'Escape') { select(null); return; }
   }
+  if (e.key === 'Escape' && (drawing || chosen)) { endStroke(); setDraw(false); return; }
   if (e.key === 'Escape' && !$('tray').hidden) { setTray(false); $('bag').focus(); }
 });
 
@@ -394,8 +480,9 @@ let last = 0, fillAt = 0, twinkleAt = 2, meteorAt = 4, frames = 0, spent = 0;
 function frame(ms) {
   const raw = ms / 1000 - last, dt = Math.min(.05, raw || .016); last = ms / 1000; clock += dt;
   time.value = T.time.value = calm ? 1 : clock;
+  draw(dt);
   if (act?.type !== 'spin') { spin += speed * dt; speed *= Math.exp(-dt * 1.9); }
-  if (!act && !drag && !calm && !picked && $('tray').hidden && !$('card').open && !$('letter').open && clock > idleAt) spin += dt * .11 * smooth(0, 2, clock - idleAt);
+  if (!act && !drag && !calm && !picked && !drawing && !chosen && $('tray').hidden && !$('card').open && !$('letter').open && clock > idleAt) spin += dt * .11 * smooth(0, 2, clock - idleAt);
   // gió từng cơn; cả cây nghiêng rất nhẹ theo gió
   const rate = (spin - lastSpin) / dt; push += ((lastRate - rate) / dt * .16 - push) * Math.min(1, dt * 14); push = clamp(push, -3, 3); lastSpin = spin; lastRate = rate;
   if (!calm) {
@@ -437,5 +524,5 @@ function frame(ms) {
 }
 // bàn phím điện thoại làm đổi chiều cao: chờ đóng thư rồi mới chỉnh lại khung hình
 resize(); addEventListener('resize', () => $('letter').open || resize()); $('letter').addEventListener('close', () => setTimeout(resize, 350));
-Object.assign(window, { noel: { gifts, get balls() { return balls; }, get men() { return men; }, get hung() { return hung; }, get spin() { return spin; }, get ratio() { return ratio; }, camera, spinner, openGift, meteor, motion, hangers, get picked() { return picked; }, get zoom() { return zoom; }, set view(v) { spin = v[0]; tilt = v[1]; zoom = v[2]; idleAt = 1e9; aim(); } } });
+Object.assign(window, { noel: { gifts, get balls() { return balls; }, get men() { return men; }, get hung() { return hung; }, get spin() { return spin; }, get ratio() { return ratio; }, camera, spinner, openGift, meteor, motion, hangers, get picked() { return picked; }, get zoom() { return zoom; }, get lines() { return lines; }, get drawing() { return drawing; }, get chosen() { return chosen; }, set view(v) { spin = v[0]; tilt = v[1]; zoom = v[2]; idleAt = 1e9; aim(); } } });
 requestAnimationFrame(ms => { last = ms / 1000; frame(ms); document.documentElement.classList.add('ready'); });

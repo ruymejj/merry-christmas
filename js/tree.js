@@ -6,7 +6,7 @@ export const radiusAt = y => { const h = clamp((y - BASE) / (TOP - BASE), 0, 1);
 
 /* Độ lệch của cành tại một điểm: gió thổi nhẹ và cú rung khi chạm. Bản GLSL và bản JS phải giống nhau. */
 export const motion = { time: { value: 0 }, wind: { value: 0 }, hit: { value: V(0, 2, 1) }, kick: { value: 0 } };
-const SWAY = `uniform float mTime, mWind, mKick; uniform vec3 mHit;
+export const SWAY = `uniform float mTime, mWind, mKick; uniform vec3 mHit;
 vec3 sway(vec3 p){ float r = length(p.xz), k = r * sqrt(r); vec3 d = p - mHit;
   float near = mKick * exp(-dot(d, d) * 2.6) * min(1., r * 1.6);
   return vec3(sin(mTime * 1.1 + p.y * 1.9 + p.z * 1.3) * .010 * k * mWind, (sin(mTime * 1.5 + p.x * 2.3 + p.z * 1.9 + p.y * 1.7) * .016 + sin(mTime * 3.1 + p.x * 5. - p.z * 4.) * .005) * k * mWind + near, cos(mTime * 1.2 + p.y * 1.7 + p.x * 1.4) * .010 * k * mWind); }`;
@@ -16,7 +16,7 @@ export function sway(p, out) {
     (Math.sin(t * 1.5 + p.x * 2.3 + p.z * 1.9 + p.y * 1.7) * .016 + Math.sin(t * 3.1 + p.x * 5 - p.z * 4) * .005) * k + motion.kick.value * Math.exp(-d * 2.6) * Math.min(1, r * 1.6),
     Math.cos(t * 1.2 + p.y * 1.7 + p.x * 1.4) * .01 * k);
 }
-const swayUniforms = { mTime: motion.time, mWind: motion.wind, mHit: motion.hit, mKick: motion.kick };
+export const swayUniforms = { mTime: motion.time, mWind: motion.wind, mHit: motion.hit, mKick: motion.kick };
 
 /* Vẽ 4 nhánh lá kim khác nhau: một ảnh màu, một ảnh độ trong */
 function needleMaps() {
