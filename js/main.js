@@ -2,7 +2,7 @@ import { THREE, TAU, V, clamp, lerp, rng, smooth } from './util.js';
 import { WISHES } from './wishes.js';
 import { BASE, TOP, buildTree, motion, radiusAt, sway } from './tree.js';
 import { CHARMS, GIFTS, makeBall, makeCharm, makeEnvelope, makeGift, makeSack, makeSnowyEnvelope, makeSnowman, topper } from './props.js';
-import { HIGH, LOW, MOST, STEP, makeTrails } from './trail.js';
+import { HIGH, HOVER, LOW, MOST, STEP, makeTrails } from './trail.js';
 import { makeVillage } from './village.js';
 import { setupLetter } from './letter.js';
 import { NIGHT, makeDust, makeEnv, makeForest, makeGround, makeMeteor, makeSky, makeSnowfall } from './world.js';
@@ -241,11 +241,11 @@ function draw(dt) {
   const s = stroke, p = grab(s.x, s.sy); if (!p) return;
   const e = Math.abs(p.off); if (e > .6) spin -= Math.sign(p.off) * smooth(.6, 1.05, e) * 1.9 * dt;
   const k = 1 - Math.exp(-dt * 13), a0 = s.a, y0 = s.y; s.a += (((p.a - s.a) % TAU + TAU * 1.5) % TAU - Math.PI) * k; s.y += (p.y - s.y) * k;
-  const last = s.t.pts.at(-1), r = radiusAt(s.y) + .075, d = Math.hypot((s.a - last[0]) * r, s.y - last[1]), n = Math.floor(d / STEP);
+  const last = s.t.pts.at(-1), r = radiusAt(s.y) + HOVER, d = Math.hypot((s.a - last[0]) * r, s.y - last[1]), n = Math.floor(d / STEP);
   for (let i = 1; i <= n && s.t.pts.length < MOST; i++) s.t.add(lerp(last[0], s.a, i / n), lerp(last[1], s.y, i / n));
   if (n) tip(s.t);
 }
-function tip(t) { if (calm || clock < tipAt) return; tipAt = clock + .035; const w = spinner.localToWorld(t.at.at(-1).clone()), c = new THREE.Color(t.color); dust.puff(w.x, w.y, w.z, 2, [.35 + c.r * .65, .35 + c.g * .65, .35 + c.b * .65], .02, .16); }
+function tip(t) { if (calm || clock < tipAt) return; tipAt = clock + .035; const w = spinner.localToWorld(t.at.at(-1).clone()), c = new THREE.Color(t.color); dust.puff(w.x, w.y, w.z, 4, [.35 + c.r * .65, .35 + c.g * .65, .35 + c.b * .65], .035, .24); }
 function endStroke(keep = true) {
   if (!stroke) return; const { t } = stroke; stroke = null;
   if (!keep || t.length < .12) { t.free(); return; }
@@ -253,7 +253,7 @@ function endStroke(keep = true) {
 }
 /* vệt sáng nằm dưới ngón tay, chỉ tính mặt đang nhìn thấy */
 function lineAt(x, y) {
-  let best = null, near = 17;
+  let best = null, near = 24;
   for (const t of lines) t.at.forEach((p, i) => { if (Math.cos(t.pts[i][0] + spin) < .05) return; spinner.localToWorld(spot.copy(p)).project(camera); const d = Math.hypot((spot.x + 1) / 2 * W - x, (1 - spot.y) / 2 * H - y); if (d < near) { near = d; best = t; } });
   return best;
 }
@@ -265,7 +265,8 @@ $('wrap').onclick = () => { if (coil || stroke || full()) return; const t = trai
   const c = $('streakArt'), g = c.getContext('2d'), q = rng(8), at = t => [16 + t * 304, 56 + Math.sin(t * 7.4 + .4) * 27 * (1 - t * .35)];
   g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
   for (const [w, s] of [[13, 'rgba(255,170,60,.07)'], [7, 'rgba(255,176,70,.16)'], [2.6, '#ffc24a'], [1.2, '#fff4d8']]) { g.lineWidth = w; g.strokeStyle = s; g.beginPath(); for (let t = 0; t <= 1; t += .01) g.lineTo(...at(t)); g.stroke(); }
-  for (let i = 0; i < 46; i++) { const [x, y] = at(q()), r = 1 + q() * 1.6; g.fillStyle = `rgba(255,232,180,${.4 + q() * .6})`; g.beginPath(); g.arc(x + (q() - .5) * 16, y + (q() - .5) * 16, r, 0, TAU); g.fill(); }
+  for (const [s, k] of [[1, .5], [-1, .34]]) { g.lineWidth = 1.2; g.strokeStyle = `rgba(255,206,110,${k})`; g.beginPath(); for (let t = 0; t <= 1; t += .01) { const [x, y] = at(t); g.lineTo(x, y + s * Math.sin(t * 15) * 9 * Math.sin(t * 3.14)); } g.stroke(); }
+  for (let i = 0; i < 60; i++) { const [x, b] = at(q()), y = b + q() ** 2 * 22, r = .8 + q() * 1.5; g.fillStyle = `rgba(255,232,180,${.4 + q() * .6})`; g.beginPath(); g.arc(x + (q() - .5) * 16, y + (q() - .5) * 16, r, 0, TAU); g.fill(); }
   for (const t of [.17, .46, .83]) { const [x, y] = at(t); g.fillStyle = '#fff6de'; for (const [a, b] of [[15, 1.3], [1.3, 15]]) { g.beginPath(); g.ellipse(x, y, a, b, 0, 0, TAU); g.fill(); } }
 }
 
