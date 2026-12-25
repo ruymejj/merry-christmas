@@ -4,6 +4,20 @@ export const BASE = .5, TOP = 4.3;
 /* Bán kính tán lá ở độ cao y */
 export const radiusAt = y => { const h = clamp((y - BASE) / (TOP - BASE), 0, 1); return .05 + 1.42 * (1 - h) ** .94 * smooth(-.16, .1, h); };
 
+/* Độ lệch của cành tại một điểm: gió thổi nhẹ và cú rung khi chạm. Bản GLSL và bản JS phải giống nhau. */
+export const motion = { time: { value: 0 }, wind: { value: 0 }, hit: { value: V(0, 2, 1) }, kick: { value: 0 } };
+const SWAY = `uniform float mTime, mWind, mKick; uniform vec3 mHit;
+vec3 sway(vec3 p){ float r = length(p.xz), k = r * sqrt(r); vec3 d = p - mHit;
+  float near = mKick * exp(-dot(d, d) * 2.6) * min(1., r * 1.6);
+  return vec3(sin(mTime * 1.1 + p.y * 1.9 + p.z * 1.3) * .010 * k * mWind, (sin(mTime * 1.5 + p.x * 2.3 + p.z * 1.9 + p.y * 1.7) * .016 + sin(mTime * 3.1 + p.x * 5. - p.z * 4.) * .005) * k * mWind + near, cos(mTime * 1.2 + p.y * 1.7 + p.x * 1.4) * .010 * k * mWind); }`;
+export function sway(p, out) {
+  const t = motion.time.value, w = motion.wind.value, h = motion.hit.value, r = Math.hypot(p.x, p.z), k = r * Math.sqrt(r) * w, d = (p.x - h.x) ** 2 + (p.y - h.y) ** 2 + (p.z - h.z) ** 2;
+  return out.set(Math.sin(t * 1.1 + p.y * 1.9 + p.z * 1.3) * .01 * k,
+    (Math.sin(t * 1.5 + p.x * 2.3 + p.z * 1.9 + p.y * 1.7) * .016 + Math.sin(t * 3.1 + p.x * 5 - p.z * 4) * .005) * k + motion.kick.value * Math.exp(-d * 2.6) * Math.min(1, r * 1.6),
+    Math.cos(t * 1.2 + p.y * 1.7 + p.x * 1.4) * .01 * k);
+}
+const swayUniforms = { mTime: motion.time, mWind: motion.wind, mHit: motion.hit, mKick: motion.kick };
+
 /* Vẽ 4 nhánh lá kim khác nhau: một ảnh màu, một ảnh độ trong */
 function needleMaps() {
   const S = 1024, col = S / 4;
@@ -116,8 +130,8 @@ export function buildTree() {
   const lit = { value: 1 };
   const mat = new THREE.MeshStandardMaterial({ ...needleMaps(), vertexColors: true, alphaTest: .3, alphaToCoverage: true, side: THREE.DoubleSide, roughness: .62, envMapIntensity: .55 });
   mat.onBeforeCompile = s => {
-    s.uniforms.uLit = lit;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow; varying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;');
+    Object.assign(s.uniforms, { uLit: lit }, swayUniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow; varying float vGlow;\n' + SWAY).replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow; transformed += sway(position);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; uniform float uLit;')
       // lá hai mặt: giữ pháp tuyến hướng ra ngoài để tán cây có khối
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
@@ -150,7 +164,12 @@ export function buildTree() {
 
 function buildLights(list) {
   const group = new THREE.Group(), n = list.length, q = rng(9);
-  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.0105, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, .86, .5), toneMapped: false }), n);
+  const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, .86, .5), toneMapped: false });
+  bulbMat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, swayUniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + SWAY).replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += sway(instanceMatrix[3].xyz);');
+  };
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.0105, 8, 6), bulbMat, n);
   const m = new THREE.Matrix4(), pos = new Float32Array(n * 3), seed = new Float32Array(n * 2);
   list.forEach((p, i) => {
     const k = 1 + .02 / Math.hypot(p.x, p.z);
@@ -161,8 +180,8 @@ function buildLights(list) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 2));
   const time = { value: 0 }, scale = { value: 800 };
   const glow = new THREE.Points(g, new THREE.ShaderMaterial({
-    uniforms: { time, scale }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: 'attribute vec2 seed; uniform float time, scale; varying float a; void main(){ float s = sin(time * seed.y + seed.x); a = .32 + .68 * s * s; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = scale * (.18 + .15 * a) / -p.z; }',
+    uniforms: { time, scale, ...swayUniforms }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: SWAY + 'attribute vec2 seed; uniform float time, scale; varying float a; void main(){ float s = sin(time * seed.y + seed.x); a = .32 + .68 * s * s; vec4 p = modelViewMatrix * vec4(position + sway(position), 1.); gl_Position = projectionMatrix * p; gl_PointSize = scale * (.18 + .15 * a) / -p.z; }',
     fragmentShader: 'varying float a; void main(){ float r = length(gl_PointCoord - .5) * 2.; if (r > 1.) discard; float f = 1. - r; vec3 c = vec3(1., .66, .2) * (f * f * f * .42) + vec3(1., .82, .42) * exp(-r * r * 46.) * 1.1; gl_FragColor = vec4(c * a, 1.); }',
   }));
   group.add(bulbs, glow);

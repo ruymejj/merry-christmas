@@ -1,6 +1,6 @@
 import { THREE, TAU, V, clamp, lerp, rng, smooth } from './util.js';
 import { WISHES } from './wishes.js';
-import { BASE, TOP, buildTree, radiusAt } from './tree.js';
+import { BASE, TOP, buildTree, motion, radiusAt, sway } from './tree.js';
 import { CHARMS, GIFTS, makeBall, makeCharm, makeEnvelope, makeGift, makeSack, makeSnowyEnvelope, makeSnowman, topper } from './props.js';
 import { setupLetter } from './letter.js';
 import { NIGHT, makeDust, makeEnv, makeForest, makeGround, makeMeteor, makeSky, makeSnowfall } from './world.js';
@@ -48,13 +48,32 @@ scene.add(moon, moon.target, new THREE.HemisphereLight(0x6f8fd6, 0x3a4668, .3), 
 /* đồ trang trí có sẵn: sao 5 cánh, sao 4 cánh, bông tuyết */
 const proto = {}, charm = k => (proto[k] ??= makeCharm(k)).clone();
 const onSurface = (a, y, out = .11) => { const r = radiusAt(y - .1) * .97 + out; return V(Math.sin(a) * r, y, Math.cos(a) * r); };
-const fixed = [];
+const fixed = [], hangers = new Set();
+/* mỗi món treo là một con lắc: base là điểm móc, x/z là góc lệch, vx/vz là vận tốc góc */
+function pendulum(o, a, y, out, lean) {
+  o.rotation.order = 'YXZ';
+  const h = { o, a, lean, base: onSurface(a, y, out), x: 0, z: 0, vx: 0, vz: 0, size: 1, shown: 1, unit: 1, seed: Math.random() * TAU };
+  o.position.copy(h.base); o.rotation.set(0, a, lean); hangers.add(h); return h;
+}
+const nudge = (h, k) => { h.vz += (Math.random() < .5 ? -1 : 1) * k; h.vx += Math.random() * k * .5; };
+const shift = V();
+function swing(dt, push) {
+  const w = motion.wind.value;
+  for (const h of hangers) {
+    const { o, base: b } = h, k = 26 / Math.sqrt(h.size), gust = Math.sin(clock * 1.25 + b.x * 1.6 + h.seed) + .5 * Math.sin(clock * 2.3 + h.seed * 3);
+    h.vz += (-k * h.z + w * gust * 2.3 + push * Math.hypot(b.x, b.z) * 5 - h.vz * 1.5) * dt; h.z = clamp(h.z + h.vz * dt, -.85, .85);
+    h.vx += (-k * h.x + w * Math.cos(clock * 1.1 + h.seed) * .8 - h.vx * 1.9) * dt; h.x = clamp(h.x + h.vx * dt, -.5, .1);
+    h.shown += (h.size - h.shown) * (1 - Math.exp(-dt * 10));
+    o.position.copy(b).add(sway(b, shift)); o.scale.setScalar(h.unit * h.shown);
+    o.rotation.set(h.x, h.a + w * .13 * Math.sin(clock * .8 + h.seed * 2), h.lean + h.z);
+  }
+}
 {
   const q = rng(15), kinds = ['star5', 'flake', 'star4'];
   for (let i = 0; i < 33; i++) {
     const h = 1 - Math.sqrt(1 - (i + .6) / 33.5), y = lerp(BASE + .42, TOP - .42, h), a = i * 2.39996 + (q() - .5) * .3, o = charm(kinds[i % 3]);
-    o.position.copy(onSurface(a, y)); o.rotation.set(0, a, (q() - .5) * .24); o.scale.setScalar(.82 + q() * .2);
-    spinner.add(o); fixed.push(o.position);
+    const p = pendulum(o, a, y, .11, (q() - .5) * .16); p.unit = .82 + q() * .2;
+    spinner.add(o); fixed.push(p.base);
   }
 }
 
@@ -117,26 +136,52 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), flatPlane = new TH
 const shoot = (x, y) => { ndc.set(x / W * 2 - 1, 1 - y / H * 2); ray.setFromCamera(ndc, camera); };
 const hit = list => ray.intersectObjects(list, false)[0];
 const onGround = (x, y, lift = 0) => { shoot(x, y); flatPlane.constant = -lift; const p = ray.ray.intersectPlane(flatPlane, V()); return p && p.z > -3.5 && p.z < 9 ? p : null; };
-const onTree = (x, y) => { shoot(x, y); const p = hit([T.shell]); if (!p) return null; const l = spinner.worldToLocal(p.point); return { a: Math.atan2(l.x, l.z), y: clamp(l.y + .12, BASE + .22, TOP - .1) }; };
+const onTree = (x, y, size = 1) => { shoot(x, y); const p = hit([T.shell]); if (!p) return null; const l = spinner.worldToLocal(p.point); return { a: Math.atan2(l.x, l.z), y: clamp(l.y + .14 * size, BASE + .22, TOP - .1) }; };
 
 /* ---------- Charm ---------- */
 const KEY = 'merry-christmas-3d', LIMIT = 150;
 let hung = [];
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(hung.map(({ k, a, y }) => ({ k, a: +a.toFixed(3), y: +y.toFixed(3) })))); } catch { /* chế độ riêng tư */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(hung.map(({ k, a, y, h }) => ({ k, a: +a.toFixed(3), y: +y.toFixed(3), s: +h.size.toFixed(2) })))); } catch { /* chế độ riêng tư */ } };
 const proxyGeo = new THREE.SphereGeometry(.13, 8, 6).translate(0, -.12, 0), proxyMat = new THREE.MeshBasicMaterial();
-function attach(k, a, y) {
-  const o = charm(k); o.scale.setScalar(1.22); const c = { k, a, y, o }, p = new THREE.Mesh(proxyGeo, proxyMat);
+const MIN = .5, MAX = 2.4;
+function attach(k, a, y, size = 1) {
+  const o = charm(k), h = pendulum(o, a, y, .13, 0), c = { k, a, y, o, h }, p = new THREE.Mesh(proxyGeo, proxyMat);
+  h.unit = 1.22; h.size = size; h.shown = size * .55;
   p.visible = false; p.userData.c = c; o.add(p); c.p = p; place(c, a, y); spinner.add(o); return c;
 }
-function place(c, a, y) { c.a = a; c.y = y; c.o.position.copy(onSurface(a, y, .13)); c.o.rotation.set(0, a, Math.sin(a * 37 + y * 11) * .07); }
-const remove = c => { spinner.remove(c.o); hung = hung.filter(o => o !== c); };
+/* charm càng lớn càng treo nhô ra ngoài để không lút vào tán lá */
+function place(c, a, y) {
+  const h = c.h, x = h.base.x, z = h.base.z; c.a = h.a = a; c.y = y; h.lean = Math.sin(a * 37 + y * 11) * .05;
+  h.base.copy(onSurface(a, y, .13 + (h.size - 1) * .07));
+  h.vz = clamp(h.vz - ((h.base.x - x) * Math.cos(a) - (h.base.z - z) * Math.sin(a)) * 9, -4, 4); // kéo đi thì charm trễ lại phía sau
+}
+function resizeCharm(c, size) { c.h.size = clamp(size, MIN, MAX); place(c, c.a, c.y); syncTools(); }
+const detach = c => { spinner.remove(c.o); hangers.delete(c.h); if (picked === c) select(null); };
+
+/* thanh chỉnh cỡ đi theo charm đang chọn */
+let picked = null;
+const tools = $('tools'), spot = V();
+function select(c) { picked = c; tools.hidden = !c; if (c) { syncTools(); followTools(); } }
+function syncTools() { if (!picked) return; $('smaller').disabled = picked.h.size <= MIN + .01; $('bigger').disabled = picked.h.size >= MAX - .01; }
+function followTools() {
+  if (!picked) return;
+  const s = picked.h.unit * picked.h.shown; picked.o.localToWorld(spot.set(0, -.12, 0));
+  if (Math.cos(picked.a + spin) < -.15) { select(null); return; } // đã xoay ra mặt sau
+  const px = H / 2 / Math.tan(camera.fov * Math.PI / 360) / camera.position.distanceTo(spot); spot.project(camera);
+  const w = tools.offsetWidth, x = (spot.x + 1) / 2 * W, y = (1 - spot.y) / 2 * H, low = y + .17 * s * px + 6, top = low + 52 > H - 12 ? y - .17 * s * px - 56 : low;
+  tools.style.transform = `translate(${clamp(x - w / 2, 8, W - w - 8)}px,${Math.max(8, top)}px)`;
+}
+const step = k => { if (picked) { resizeCharm(picked, picked.h.size * k); nudge(picked.h, .5); save(); } };
+$('smaller').onclick = () => step(1 / 1.2); $('bigger').onclick = () => step(1.2);
+$('unhook').onclick = () => { if (picked) { remove(picked); save(); refresh(); } };
+const remove = c => { detach(c); hung = hung.filter(o => o !== c); };
 const refresh = () => { $('clear').style.visibility = hung.length ? '' : 'hidden'; };
 function hang(k, a, y) {
   if (hung.length >= LIMIT) { toast('Cây đã kín charm, gỡ bớt vài cái nhé.'); return; }
-  hung.push(attach(k, a, y)); save(); refresh();
+  const c = attach(k, a, y); hung.push(c); nudge(c.h, 2.2); select(c); save(); refresh();
 }
 function hangAuto(k) {
-  const all = [...fixed, ...hung.map(c => c.o.position)]; let best, far = -1;
+  const all = [...fixed, ...hung.map(c => c.h.base)]; let best, far = -1;
   for (let i = 0; i < 160; i++) {
     const a = -spin + (Math.random() * 2 - 1) * .95, y = BASE + .55 + Math.random() ** 1.5 * (TOP - BASE - .85), p = onSurface(a, y, .13);
     const d = Math.min(9, ...all.map(o => o.distanceTo(p))); if (d > far) { far = d; best = [a, y]; }
@@ -144,7 +189,7 @@ function hangAuto(k) {
   hang(k, ...best);
   if (far < .27) { speed = 2.1; idleAt = clock + 6; toast('Mặt này kín rồi, mình xoay sang mặt khác nhé.'); }
 }
-try { const old = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(old)) hung = old.filter(c => c && Object.hasOwn(CHARMS, c.k) && Number.isFinite(c.a) && c.y > BASE && c.y < TOP).slice(0, LIMIT).map(c => attach(c.k, c.a, c.y)); } catch { /* chưa có */ }
+try { const old = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(old)) hung = old.filter(c => c && Object.hasOwn(CHARMS, c.k) && Number.isFinite(c.a) && c.y > BASE && c.y < TOP).slice(0, LIMIT).map(c => attach(c.k, c.a, c.y, clamp(Number(c.s) || 1, MIN, MAX))); } catch { /* chưa có */ }
 
 /* ảnh thu nhỏ chụp từ chính mẫu 3D */
 const thumbs = {};
@@ -170,7 +215,7 @@ const thumbs = {};
 const setTray = on => { $('tray').hidden = !on; $('bag').setAttribute('aria-expanded', on); $('bag').setAttribute('aria-label', on ? 'Đóng túi charm' : 'Mở túi charm'); };
 $('bag').onclick = () => { setTray($('tray').hidden); if (!$('tray').hidden && getComputedStyle($('bag')).visibility === 'hidden') $('shut').focus({ preventScroll: true }); };
 $('shut').onclick = () => { setTray(false); $('bag').focus(); };
-$('clear').onclick = () => { hung.forEach(c => spinner.remove(c.o)); hung = []; save(); refresh(); };
+$('clear').onclick = () => { hung.forEach(detach); hung = []; save(); refresh(); };
 refresh();
 
 let drag = null;
@@ -197,7 +242,7 @@ const endDrag = e => {
   if (!drag || e.pointerId !== drag.id) return;
   const d = drag; drag = null;
   if (!d.c) { if (e.type === 'pointerup') hangAuto(d.k); return; }
-  d.ghost.remove(); $('tray').classList.remove('away'); spinner.remove(d.c.o);
+  d.ghost.remove(); $('tray').classList.remove('away'); detach(d.c);
   if (e.type === 'pointerup' && d.at) hang(d.k, d.at.a, d.at.y); else toast('Thả charm lên cây nhé.');
 };
 addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
@@ -261,7 +306,7 @@ function pick(x, y) {
     if (o.userData.c) return { type: 'charm', c: o.userData.c };
     const b = balls.find(b => b.m === o); if (b) return { type: 'ball', b };
     const m = men.find(m => m.g.userData.hit === o); if (m) return { type: 'man', m };
-    return { type: 'spin' };
+    return { type: 'spin', leaf: spinner.worldToLocal(h.point.clone()), at: h.point };
   }
   const p = onGround(x, y);
   return p && p.z > -1.2 && p.z < 8 && (p.z > 1.9 || Math.abs(p.x) > 1.5) ? { type: 'snow', p } : { type: 'spin' };
@@ -270,7 +315,10 @@ const turn = (dx, dy) => { spin += dx * .0085; speed = clamp(lerp(speed, dx * .3
 view.addEventListener('pointerdown', e => {
   if (e.button) return;
   fingers.set(e.pointerId, [e.clientX, e.clientY]); view.setPointerCapture(e.pointerId);
-  if (fingers.size === 2) { if (act?.b) release(act.b); act = { type: 'pinch' }; const [a, b] = [...fingers.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); return; }
+  if (fingers.size === 2) { if (act?.b) release(act.b);
+    const [a, b] = [...fingers.values()], c = act?.c || pick((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).c; // chụm trên charm thì đổi cỡ charm
+    if (act?.c) act.c.o.visible = true;
+    act = { type: 'pinch', c }; if (c) select(c); pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); return; }
   if (fingers.size > 2) return;
   act = { ...pick(e.clientX, e.clientY), id: e.pointerId, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, far: 0 }; speed = 0;
   if (act.b) { const p = onGround(e.clientX, e.clientY, act.b.r); act.off = p ? [act.b.x - p.x, act.b.z - p.z] : [0, 0]; }
@@ -280,7 +328,7 @@ view.addEventListener('pointermove', e => {
   if (!act && e.pointerType === 'mouse') { const k = pick(e.clientX, e.clientY).type; view.style.cursor = k === 'gift' ? 'pointer' : 'grab'; return; }
   if (!fingers.has(e.pointerId)) return;
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
-  if (act?.type === 'pinch') { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom = clamp(zoom * d / (pinch || d), 1, 2.6); pinch = d; aim(); return; }
+  if (act?.type === 'pinch') { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), k = d / (pinch || d); pinch = d; if (act.c) resizeCharm(act.c, act.c.h.size * k); else { zoom = clamp(zoom * k, 1, 2.6); aim(); } return; }
   if (!act || e.pointerId !== act.id) return;
   const dx = e.clientX - act.px, dy = e.clientY - act.py; act.px = e.clientX; act.py = e.clientY;
   act.far = Math.max(act.far, Math.hypot(e.clientX - act.x, e.clientY - act.y));
@@ -291,22 +339,40 @@ view.addEventListener('pointermove', e => {
   if (act.type === 'spin') turn(dx, dy);
   else if (act.type === 'ball') { const p = onGround(e.clientX, e.clientY, act.b.r); if (p) roll(act.b, p.add(V(act.off[0], 0, act.off[1])), e.clientX, e.clientY); }
   else if (act.type === 'man') { const p = onGround(e.clientX, e.clientY, .3); if (p) { p.x += act.off[0]; p.z += act.off[1]; clear(p, act.m.g.userData.R); act.m.x = p.x; act.m.z = p.z; } }
-  else if (act.type === 'charm') { const p = act.at = onTree(e.clientX, e.clientY); act.c.o.visible = !!p; if (p) place(act.c, p.a, p.y); }
+  else if (act.type === 'charm') { const p = act.at = onTree(e.clientX, e.clientY, act.c.h.size); act.c.o.visible = !!p; if (p) place(act.c, p.a, p.y); }
 });
 const lift = e => {
   fingers.delete(e.pointerId);
-  if (act?.type === 'pinch') { if (!fingers.size) act = null; return; }
+  if (act?.type === 'pinch') { if (!fingers.size) { if (act.c) save(); act = null; idleAt = clock + 7; } return; }
   if (!act || e.pointerId !== act.id) return;
   const a = act; act = null; idleAt = clock + 7; view.style.cursor = '';
   if (a.type === 'gift' && a.far < 6 && e.type === 'pointerup') openGift(a.g.userData.i);
+  if (a.far < 6 && e.type === 'pointerup') { select(a.type === 'charm' ? a.c : null); if (a.type === 'charm') nudge(a.c.h, 1.8); else if (a.leaf) shake(a.leaf, a.at); }
   if (a.type === 'ball' && a.far >= 6) release(a.b);
   if (a.type === 'charm' && a.far >= 6) { if (!a.at && e.type === 'pointerup') remove(a.c); a.c.o.visible = true; save(); refresh(); }
 };
 view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
-view.addEventListener('wheel', e => { e.preventDefault(); zoom = clamp(zoom * Math.exp(-e.deltaY * .0012), 1, 2.6); aim(); }, { passive: false });
+/* chạm vào cây: cành rung, charm gần đó đung đưa, tuyết trên cành rơi xuống */
+let shookAt = -9;
+function shake(p, world) {
+  if (calm) return;
+  motion.hit.value.copy(p); shookAt = clock;
+  for (const h of hangers) { const d = h.base.distanceTo(p); if (d < 1) nudge(h, 4 * (1 - d)); }
+  dust.puff(world.x, world.y, world.z + .08, 44, false, .26, .4);
+}
+let wheelSave = 0;
+view.addEventListener('wheel', e => { e.preventDefault(); const c = pick(e.clientX, e.clientY).c;
+  if (c) { select(c); resizeCharm(c, c.h.size * Math.exp(-e.deltaY * .0016)); clearTimeout(wheelSave); wheelSave = setTimeout(save, 400); return; }
+  zoom = clamp(zoom * Math.exp(-e.deltaY * .0012), 1, 2.6); aim(); }, { passive: false });
 addEventListener('keydown', e => {
   if ($('card').open || $('letter').open) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { speed = e.key === 'ArrowLeft' ? -1.6 : 1.6; idleAt = clock + 7; }
+  if (picked) {
+    if (e.key === '+' || e.key === '=') step(1.2);
+    else if (e.key === '-') step(1 / 1.2);
+    else if (e.key === 'Delete' || e.key === 'Backspace') $('unhook').click();
+    else if (e.key === 'Escape') { select(null); return; }
+  }
   if (e.key === 'Escape' && !$('tray').hidden) { setTray(false); $('bag').focus(); }
 });
 
@@ -314,13 +380,24 @@ let toastTimer = 0;
 function toast(text) { $('toast').textContent = text; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 3600); }
 
 /* ---------- Vòng lặp ---------- */
+const lean = new THREE.Quaternion(), turnQ = new THREE.Quaternion(), leanAngle = new THREE.Euler(), UP = V(0, 1, 0);
+let lastSpin = spin, lastRate = 0, push = 0;
 let last = 0, fillAt = 0, twinkleAt = 2, meteorAt = 4, frames = 0, spent = 0;
 function frame(ms) {
   const raw = ms / 1000 - last, dt = Math.min(.05, raw || .016); last = ms / 1000; clock += dt;
   time.value = T.time.value = calm ? 1 : clock;
   if (act?.type !== 'spin') { spin += speed * dt; speed *= Math.exp(-dt * 1.9); }
-  if (!act && !drag && !calm && $('tray').hidden && !$('card').open && !$('letter').open && clock > idleAt) spin += dt * .11 * smooth(0, 2, clock - idleAt);
-  spinner.rotation.y = spin;
+  if (!act && !drag && !calm && !picked && $('tray').hidden && !$('card').open && !$('letter').open && clock > idleAt) spin += dt * .11 * smooth(0, 2, clock - idleAt);
+  // gió từng cơn; cả cây nghiêng rất nhẹ theo gió
+  const rate = (spin - lastSpin) / dt; push += ((lastRate - rate) / dt * .16 - push) * Math.min(1, dt * 14); push = clamp(push, -3, 3); lastSpin = spin; lastRate = rate;
+  if (!calm) {
+    const gust = .55 + .3 * Math.sin(clock * .31) + .25 * Math.sin(clock * .17 + 2) * Math.sin(clock * .53), since = clock - shookAt;
+    motion.time.value = clock; motion.wind.value = gust; motion.kick.value = since < 3 ? -.05 * Math.exp(-since * 2.3) * Math.cos(since * 13) : 0;
+    lean.setFromEuler(leanAngle.set((Math.sin(clock * .62) * .5 + .3) * .005 * gust, 0, -(Math.sin(clock * .83 + 1) * .6 + .4) * .008 * gust));
+    swing(dt, push);
+  } else for (const h of hangers) { h.shown = h.size; h.o.position.copy(h.base); h.o.scale.setScalar(h.unit * h.size); h.o.rotation.set(0, h.a, h.lean); }
+  spinner.quaternion.copy(lean).multiply(turnQ.setFromAxisAngle(UP, spin));
+  followTools();
   halo.material.opacity = calm ? .8 : .72 + .2 * Math.sin(clock * 1.4);
 
   for (const g of gifts) {
@@ -352,5 +429,5 @@ function frame(ms) {
 }
 // bàn phím điện thoại làm đổi chiều cao: chờ đóng thư rồi mới chỉnh lại khung hình
 resize(); addEventListener('resize', () => $('letter').open || resize()); $('letter').addEventListener('close', () => setTimeout(resize, 350));
-Object.assign(window, { noel: { gifts, get balls() { return balls; }, get men() { return men; }, get hung() { return hung; }, get spin() { return spin; }, get ratio() { return ratio; }, camera, spinner, openGift, meteor, set view(v) { spin = v[0]; tilt = v[1]; zoom = v[2]; idleAt = 1e9; aim(); } } });
+Object.assign(window, { noel: { gifts, get balls() { return balls; }, get men() { return men; }, get hung() { return hung; }, get spin() { return spin; }, get ratio() { return ratio; }, camera, spinner, openGift, meteor, motion, hangers, get picked() { return picked; }, get zoom() { return zoom; }, set view(v) { spin = v[0]; tilt = v[1]; zoom = v[2]; idleAt = 1e9; aim(); } } });
 requestAnimationFrame(ms => { last = ms / 1000; frame(ms); document.documentElement.classList.add('ready'); });
