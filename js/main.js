@@ -282,6 +282,12 @@ function roll(b, p, x, y) {
   }
   b.m.rotateOnWorldAxis(V(dz, 0, -dx).normalize(), d / b.r); b.x = p.x; b.z = p.z;
 }
+/* thả ngay chỗ phong bì hay túi quà thì lăn sang trái, để không bị che mất */
+function clearIcons(o, y, r, tall) {
+  const c = V(o.x, y, o.z), px = H / 2 / Math.tan(camera.fov * Math.PI / 360) / camera.position.distanceTo(c); c.project(camera);
+  const x = (c.x + 1) / 2 * W, sy = (1 - c.y) / 2 * H, a = $('mail').getBoundingClientRect(), b = $('bag').getBoundingClientRect(), left = Math.min(a.left, b.left);
+  if (x + r * px > left && sy + r * px > Math.min(a.top, b.top) && sy - tall * px < H) o.x -= (x + r * px + 8 - left) / px;
+}
 function release(b) {
   if (b.over) {
     const o = b.over, R = clamp(Math.max(b.r, o.r), .2, .5), h = clamp(Math.min(b.r, o.r), R * .62, R * .74);
@@ -292,6 +298,7 @@ function release(b) {
     dust.puff(o.x, g.position.y + R * 2, o.z, 50, false, R * .7, 1.2); return;
   }
   if (b.r < .12) { scene.remove(b.m); balls = balls.filter(x => x !== b); dust.puff(b.x, b.y, b.z, 12, false, .05, .7); toast('Giữ và lăn tuyết qua lại để quả cầu to dần.'); return; }
+  clearIcons(b, b.y, b.r, b.r);
   toast(balls.length > 1 ? 'Kéo một quả cầu đè lên quả kia để dựng người tuyết.' : 'Vo thêm một quả nữa để làm người tuyết.');
 }
 
@@ -349,6 +356,7 @@ const lift = e => {
   if (a.type === 'gift' && a.far < 6 && e.type === 'pointerup') openGift(a.g.userData.i);
   if (a.far < 6 && e.type === 'pointerup') { select(a.type === 'charm' ? a.c : null); if (a.type === 'charm') nudge(a.c.h, 1.8); else if (a.leaf) shake(a.leaf, a.at); }
   if (a.type === 'ball' && a.far >= 6) release(a.b);
+  if (a.type === 'man' && a.far >= 6) { const R = a.m.g.userData.R; clearIcons(a.m, a.m.g.position.y + R, R, R * 2); }
   if (a.type === 'charm' && a.far >= 6) { if (!a.at && e.type === 'pointerup') remove(a.c); a.c.o.visible = true; save(); refresh(); }
 };
 view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
@@ -416,7 +424,7 @@ function frame(ms) {
     b.y = o ? b.y : y; b.m.position.x += (x - b.m.position.x) * k; b.m.position.y += (y - b.m.position.y) * k; b.m.position.z += (z - b.m.position.z) * k; b.m.scale.setScalar(b.r);
   }
   for (const m of men) {
-    const p = m.g.position, e = calm ? 1 : smooth(0, .7, clock - m.born); p.x = m.x; p.z = m.z; p.y += (ground.y(m.x, m.z) - .02 - p.y) * .3;
+    const p = m.g.position, e = calm ? 1 : smooth(0, .7, clock - m.born); p.x += (m.x - p.x) * (1 - Math.exp(-dt * 20)); p.z += (m.z - p.z) * (1 - Math.exp(-dt * 20)); p.y += (ground.y(m.x, m.z) - .02 - p.y) * .3;
     m.g.rotation.y = Math.atan2(camera.position.x - p.x, camera.position.z - p.z) - clamp(p.x * .8, -.42, .42); m.g.userData.extra.position.y = (1 - e) * .22; m.g.userData.extra.scale.setScalar(.9 + .1 * e);
   }
   if (clock > fillAt) { fillAt = clock + .12; if (act?.type !== 'ball') ground.refill(.9955); }
