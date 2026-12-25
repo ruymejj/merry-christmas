@@ -17,16 +17,28 @@ button{font:inherit;font-weight:500;min-height:44px;border:0;border-radius:8px;c
 #toast.on{opacity:1}
 @media(min-width:1000px){#toast{left:5vw;top:calc(9vh + 12.2vw + 68px);max-width:300px;transform:none;text-align:left}}
 
-#bag{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:104px;height:104px;padding:0;z-index:3;transition:transform .3s}
-#bag canvas{width:100%;height:100%;display:block;filter:drop-shadow(0 6px 7px rgba(8,14,36,.55))}
-#bag:hover{transform:translateY(-3px)}
+#bag,#mail{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:60px;height:60px;padding:0;z-index:3;transition:transform .3s}
+#mail{right:calc(max(16px,env(safe-area-inset-right)) + 70px);z-index:1}
+#bag svg,#mail svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 0 5px rgba(255,255,255,.42)) drop-shadow(0 2px 5px rgba(10,16,44,.5))}
+#bag:hover,#mail:hover{transform:translateY(-3px)}
+.rim{fill-opacity:1;stroke:#fff;stroke-width:1.5;stroke-linejoin:round}
+#bag .rim{stroke-width:1.1}
+#mail .rim,.envelope .rim{fill:none}
+.flap{fill:rgba(255,255,255,.2);stroke:#fff;stroke-width:1.4}
+.fold{fill:none;stroke:rgba(255,255,255,.5);stroke-width:1.1;stroke-linecap:round}
+.tie{fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round}
+.stars{fill:#fff}
+.tw{animation:tw 3.2s ease-in-out infinite}
+@keyframes tw{0%,100%{opacity:1;transform:none}50%{opacity:.25;transform:scale(.55) rotate(20deg)}}
+.sheen{fill:rgba(255,255,255,.55);animation:sheen 5.5s ease-in-out infinite}
+@keyframes sheen{0%,45%{transform:none}80%,100%{transform:translateX(100px)}}
 #tools{position:fixed;left:0;top:0;display:flex;z-index:1;border-radius:10px;background:var(--dark);box-shadow:inset 0 0 0 1px rgba(217,178,106,.28),0 6px 18px rgba(0,0,0,.45)}
 #tools[hidden]{display:none}
 #tools button{min-width:46px;padding:0 12px}
 #smaller,#bigger{font-size:23px;line-height:1;color:var(--gold)}
 #tools button:disabled{opacity:.35;cursor:default}
 #unhook{font-size:15px;color:#c9b89c}
-#tray,#brush{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:128px;width:min(392px,calc(100vw - 24px));padding:12px 14px 14px;border-radius:14px;background:var(--dark);box-shadow:inset 0 0 0 1px rgba(217,178,106,.28),0 18px 50px rgba(0,0,0,.5);z-index:2;transition:opacity .2s}
+#tray,#brush{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:92px;width:min(392px,calc(100vw - 24px));padding:12px 14px 14px;border-radius:14px;background:var(--dark);box-shadow:inset 0 0 0 1px rgba(217,178,106,.28),0 18px 50px rgba(0,0,0,.5);z-index:2;transition:opacity .2s}
 #tray[hidden],#brush[hidden]{display:none}
 #tray.away{opacity:0;pointer-events:none}
 .top{display:flex;align-items:center;gap:6px}
@@ -71,10 +83,6 @@ h2{flex:1;margin:0;font:italic 400 24px/1.2 Newsreader,Georgia,serif}
 #next,#send{background:var(--wine);color:#fff8ec}
 #next[hidden]{display:none}
 #card :focus-visible,#letter :focus-visible{outline-color:var(--wine)}
-#mail{position:fixed;right:calc(max(12px,env(safe-area-inset-right)) + 106px);bottom:max(14px,env(safe-area-inset-bottom));width:100px;height:100px;padding:0;z-index:1;transition:transform .3s}
-#mail canvas{width:100%;height:100%;display:block;filter:drop-shadow(0 6px 7px rgba(8,14,36,.55))}
-#mail:hover{transform:translateY(-3px)}
-@media(max-width:700px){#mail{width:88px;height:88px;right:calc(max(12px,env(safe-area-inset-right)) + 102px)}}
 #letter{max-height:calc(100dvh - 24px);overflow:auto}
 #letter .paper{padding:clamp(20px,5vw,30px) clamp(16px,5vw,32px) 12px;text-align:left}
 #letter h2{margin-bottom:14px;font-size:clamp(27px,7vw,33px);text-align:center}

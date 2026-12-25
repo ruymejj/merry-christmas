@@ -4,10 +4,9 @@ const WAIT = 30000; // khoảng nghỉ giữa hai lá thư
 
 const $ = id => document.getElementById(id);
 
-export function setupLetter({ button, envelope, calm, toast }) {
+export function setupLetter({ calm, toast }) {
   const box = $('letter'), form = $('letterForm'), send = $('send'), note = $('letterNote');
   let last = 0, busy = false;
-  $('mail').append(button);
   $('mail').onclick = () => { note.textContent = ''; box.showModal(); };
   $('letterClose').onclick = () => box.close();
   const bad = (id, text) => { note.textContent = text; $(id).focus(); };
@@ -42,11 +41,11 @@ export function setupLetter({ button, envelope, calm, toast }) {
     } finally { busy = false; send.disabled = false; send.textContent = 'Gửi thư'; }
   });
 
-  /* thư vừa viết bay về chỗ phong bì phủ tuyết */
+  /* thư vừa viết bay về chỗ biểu tượng phong thư */
   function fly(from) {
     if (calm) return;
     const to = $('mail').getBoundingClientRect(), x0 = from.left + from.width / 2 - 70, y0 = from.top + from.height / 2 - 70, x1 = to.left + to.width / 2 - 70, y1 = to.top + to.height / 2 - 70;
-    envelope.className = 'envelope'; document.body.append(envelope);
+    const envelope = $('mail').querySelector('svg').cloneNode(true); envelope.setAttribute('class', 'envelope'); document.body.append(envelope);
     envelope.animate([
       { transform: `translate(${x0}px,${y0 + 30}px) scale(1.1)`, opacity: 0 },
       { transform: `translate(${x0}px,${y0}px) scale(1.25)`, opacity: 1, offset: .25 },

@@ -1,7 +1,7 @@
 import { THREE, TAU, V, clamp, lerp, rng, smooth } from './util.js';
 import { WISHES } from './wishes.js';
 import { BASE, TOP, buildTree, motion, radiusAt, sway } from './tree.js';
-import { CHARMS, GIFTS, makeBall, makeCharm, makeEnvelope, makeGift, makeSack, makeSnowyEnvelope, makeSnowman, topper } from './props.js';
+import { CHARMS, GIFTS, makeBall, makeCharm, makeGift, makeSnowman, topper } from './props.js';
 import { HIGH, HOVER, LOW, MOST, STEP, makeTrails } from './trail.js';
 import { makeVillage } from './village.js';
 import { setupLetter } from './letter.js';
@@ -286,8 +286,7 @@ const thumbs = {};
     thumbs[k] = shot(charm(k), 176, 1.16);
     const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.title = CHARMS[k][0]; b.setAttribute('aria-label', 'Treo ' + CHARMS[k][0]); b.append(thumbs[k]); $('grid').append(b);
   }
-  $('bag').append(shot(makeSack(), 288, 1.1));
-  setupLetter({ button: shot(makeSnowyEnvelope(), 320, 1.06), envelope: shot(makeEnvelope(), 280, 1.1), calm, toast });
+  setupLetter({ calm, toast });
   renderer.shadowMap.enabled = shadows;
 }
 
